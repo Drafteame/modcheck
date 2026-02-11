@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -55,44 +54,27 @@ func NewProxyClient(opts ...ProxyOption) *ProxyClient {
 	return p
 }
 
-// GetModuleInfo fetches version list and latest version info for a module.
+// GetModuleInfo fetches the latest version info for a module.
+// It uses the /@latest endpoint which correctly resolves the highest semver
+// version, excluding pre-releases and retracted versions.
 func (p *ProxyClient) GetModuleInfo(ctx context.Context, modulePath, currentVersion string) (*ModuleVersionInfo, error) {
 	escaped := escapeModulePath(modulePath)
 
-	// Fetch version list
-	versions, err := p.getVersionList(ctx, escaped)
-	if err != nil {
-		return nil, fmt.Errorf("fetching version list for %s: %w", modulePath, err)
-	}
-
 	info := &ModuleVersionInfo{
 		CurrentVersion: currentVersion,
-		AllVersions:    versions,
 	}
 
-	// Determine the latest version
-	if len(versions) > 0 {
-		info.LatestVersion = versions[len(versions)-1]
-	} else {
-		// Fallback to @latest endpoint
-		info.LatestVersion = currentVersion
-	}
-
-	// Fetch info for the latest version to get timestamp and Origin
-	versionToQuery := info.LatestVersion
-	if versionToQuery == "" {
-		versionToQuery = currentVersion
-	}
-
-	vInfo, err := p.getVersionInfo(ctx, escaped, versionToQuery)
+	// Query /@latest — the proxy resolves the correct latest semver version
+	latestInfo, err := p.getLatestInfo(ctx, escaped)
 	if err != nil {
-		// Non-fatal: we have the version list at least
-		return info, nil
+		return nil, fmt.Errorf("fetching latest info for %s: %w", modulePath, err)
 	}
 
-	info.LatestTime = vInfo.Time
-	if vInfo.Origin != nil && vInfo.Origin.URL != "" {
-		info.OriginURL = vInfo.Origin.URL
+	info.LatestVersion = latestInfo.Version
+	info.LatestTime = latestInfo.Time
+
+	if latestInfo.Origin != nil && latestInfo.Origin.URL != "" {
+		info.OriginURL = latestInfo.Origin.URL
 	}
 
 	return info, nil
@@ -112,41 +94,11 @@ type proxyOrigin struct {
 	Ref  string `json:"Ref"`
 }
 
-// getVersionList fetches the list of versions from /@v/list.
-func (p *ProxyClient) getVersionList(ctx context.Context, escapedPath string) ([]string, error) {
-	url := fmt.Sprintf("%s/%s/@v/list", p.baseURL, escapedPath)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("proxy returned status %d for %s", resp.StatusCode, url)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	text := strings.TrimSpace(string(body))
-	if text == "" {
-		return nil, nil
-	}
-
-	return strings.Split(text, "\n"), nil
-}
-
-// getVersionInfo fetches the .info JSON for a specific version.
-func (p *ProxyClient) getVersionInfo(ctx context.Context, escapedPath, version string) (*proxyVersionInfo, error) {
-	url := fmt.Sprintf("%s/%s/@v/%s.info", p.baseURL, escapedPath, version)
+// getLatestInfo fetches the latest version info from the /@latest endpoint.
+// The proxy resolves the correct latest semver version, handling pre-releases,
+// retracted versions, and major version suffixes correctly.
+func (p *ProxyClient) getLatestInfo(ctx context.Context, escapedPath string) (*proxyVersionInfo, error) {
+	url := fmt.Sprintf("%s/%s/@latest", p.baseURL, escapedPath)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -165,7 +117,7 @@ func (p *ProxyClient) getVersionInfo(ctx context.Context, escapedPath, version s
 
 	var info proxyVersionInfo
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
-		return nil, fmt.Errorf("decoding version info: %w", err)
+		return nil, fmt.Errorf("decoding latest info: %w", err)
 	}
 
 	return &info, nil

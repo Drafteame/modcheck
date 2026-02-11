@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,19 +40,13 @@ func newTestAnalyzer(t *testing.T, proxyHandler http.Handler, config health.Anal
 
 func makeProxyHandler(latestVersion string, publishTime time.Time) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Handle any /@v/list request
-		if len(r.URL.Path) > 0 {
-			if r.URL.Path[len(r.URL.Path)-4:] == "list" {
-				w.Write([]byte(latestVersion + "\n"))
-				return
-			}
-			if r.URL.Path[len(r.URL.Path)-4:] == "info" {
-				json.NewEncoder(w).Encode(map[string]interface{}{
-					"Version": latestVersion,
-					"Time":    publishTime.Format(time.RFC3339),
-				})
-				return
-			}
+		// Handle /@latest requests
+		if strings.HasSuffix(r.URL.Path, "/@latest") {
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"Version": latestVersion,
+				"Time":    publishTime.Format(time.RFC3339),
+			})
+			return
 		}
 		http.NotFound(w, r)
 	})

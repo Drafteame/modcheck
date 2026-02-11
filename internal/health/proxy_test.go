@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Drafteame/vulnerability-check-go/internal/health"
@@ -27,12 +28,8 @@ func TestProxy_EscapeModulePath(t *testing.T) {
 			var requestedURL string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requestedURL = r.URL.Path
-				// Return minimal valid responses
-				if requestedURL == fmt.Sprintf("/%s/@v/list", tt.wantURLPart) {
-					fmt.Fprintln(w, "v1.0.0")
-					return
-				}
-				if requestedURL == fmt.Sprintf("/%s/@v/v1.0.0.info", tt.wantURLPart) {
+				expectedLatest := fmt.Sprintf("/%s/@latest", tt.wantURLPart)
+				if requestedURL == expectedLatest {
 					fmt.Fprintf(w, `{"Version":"v1.0.0","Time":"2024-01-01T00:00:00Z"}`)
 					return
 				}
@@ -49,16 +46,18 @@ func TestProxy_EscapeModulePath(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
+			// Verify the correct escaped path was requested
+			if !strings.Contains(requestedURL, tt.wantURLPart) {
+				t.Errorf("requested URL %q does not contain expected escaped path %q", requestedURL, tt.wantURLPart)
+			}
 		})
 	}
 }
 
-func TestProxy_ParseVersionInfo(t *testing.T) {
+func TestProxy_LatestEndpoint(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/github.com/foo/bar/@v/list":
-			fmt.Fprintln(w, "v1.0.0\nv1.1.0\nv1.2.0")
-		case "/github.com/foo/bar/@v/v1.2.0.info":
+		if r.URL.Path == "/github.com/foo/bar/@latest" {
 			fmt.Fprintf(w, `{
 				"Version": "v1.2.0",
 				"Time": "2024-06-15T10:30:00Z",
@@ -69,9 +68,9 @@ func TestProxy_ParseVersionInfo(t *testing.T) {
 					"Ref": "refs/tags/v1.2.0"
 				}
 			}`)
-		default:
-			http.NotFound(w, r)
+			return
 		}
+		http.NotFound(w, r)
 	}))
 	defer server.Close()
 
@@ -102,16 +101,14 @@ func TestProxy_ParseVersionInfo(t *testing.T) {
 	}
 }
 
-func TestProxy_ParseVersionList(t *testing.T) {
+func TestProxy_LatestEndpointNoOrigin(t *testing.T) {
+	// Some modules may not have an Origin field
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/github.com/test/mod/@v/list":
-			fmt.Fprintln(w, "v0.1.0\nv0.2.0\nv1.0.0\nv1.1.0")
-		case "/github.com/test/mod/@v/v1.1.0.info":
-			fmt.Fprintf(w, `{"Version":"v1.1.0","Time":"2024-01-01T00:00:00Z"}`)
-		default:
-			http.NotFound(w, r)
+		if r.URL.Path == "/golang.org/x/text/@latest" {
+			fmt.Fprintf(w, `{"Version":"v0.14.0","Time":"2024-03-01T00:00:00Z"}`)
+			return
 		}
+		http.NotFound(w, r)
 	}))
 	defer server.Close()
 
@@ -120,16 +117,34 @@ func TestProxy_ParseVersionList(t *testing.T) {
 		health.WithProxyHTTPClient(server.Client()),
 	)
 
-	info, err := client.GetModuleInfo(context.Background(), "github.com/test/mod", "v0.2.0")
+	info, err := client.GetModuleInfo(context.Background(), "golang.org/x/text", "v0.13.0")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if len(info.AllVersions) != 4 {
-		t.Errorf("all versions count = %d, want 4", len(info.AllVersions))
+	if info.LatestVersion != "v0.14.0" {
+		t.Errorf("latest version = %q, want %q", info.LatestVersion, "v0.14.0")
 	}
 
-	if info.LatestVersion != "v1.1.0" {
-		t.Errorf("latest version = %q, want %q", info.LatestVersion, "v1.1.0")
+	if info.OriginURL != "" {
+		t.Errorf("origin URL = %q, want empty", info.OriginURL)
+	}
+}
+
+func TestProxy_LatestEndpointFailure(t *testing.T) {
+	// Server that returns 404 for everything
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	client := health.NewProxyClient(
+		health.WithProxyBaseURL(server.URL),
+		health.WithProxyHTTPClient(server.Client()),
+	)
+
+	_, err := client.GetModuleInfo(context.Background(), "github.com/nonexistent/mod", "v1.0.0")
+	if err == nil {
+		t.Fatal("expected error when /@latest returns 404, got nil")
 	}
 }

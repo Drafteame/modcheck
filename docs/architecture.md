@@ -117,9 +117,7 @@ No authentication required. No rate limit documented.
 
 | Endpoint | Returns |
 |----------|---------|
-| `/{module}/@v/list` | Newline-separated list of all known versions |
-| `/{module}/@v/{version}.info` | JSON with `Version`, `Time`, and `Origin` (VCS URL) |
-| `/{module}/@latest` | JSON info for the latest version |
+| `/{module}/@latest` | JSON with `Version`, `Time`, and `Origin` (VCS URL) for the latest semver version |
 
 Module paths with uppercase letters must be escaped: each uppercase letter becomes `!` + lowercase. For example, `github.com/Azure/go-autorest` becomes `github.com/!azure/go-autorest`.
 
@@ -149,7 +147,7 @@ Requires `GITLAB_TOKEN` for private projects. Public projects accessible without
 
 Resolving a Go module path (e.g., `gorm.io/gorm`) to a repository URL (e.g., `https://github.com/go-gorm/gorm`) follows this order:
 
-1. **Proxy Origin** -- Query `proxy.golang.org/{module}/@v/{version}.info`. The response's `Origin.URL` field contains the actual VCS URL. This is the most reliable method and works for any module.
+1. **Proxy Origin** -- Query `proxy.golang.org/{module}/@latest`. The response's `Origin.URL` field contains the actual VCS URL. This is the most reliable method and works for any module.
 
 2. **Well-known hosts** -- If the module path starts with `github.com/` or `gitlab.com/`, extract owner and repo directly from the path. Handle version suffixes like `/v2`, `/v5`.
 
