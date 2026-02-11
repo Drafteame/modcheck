@@ -10,7 +10,7 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        modcheckVersion = "0.1.0";
+        modcheckVersion = "0.1.1";
       in
       {
         devShells.default = pkgs.mkShell {
@@ -46,7 +46,7 @@
           env.CGO_ENABLED = false;
           env.GOWORK = "off";
 
-          vendorHash = "sha256-+ly2R9mzFLVP3d40qppiA9Nk41gzeojJIDBTBvCyJrU=";
+          vendorHash = "sha256-+GGFyOqJQxZhRemj5pjMiMpLPkTKw1M0LkjkOLl+FhY=";
 
           meta = {
             description = "Check Go dependencies for vulnerabilities and maintenance health";
