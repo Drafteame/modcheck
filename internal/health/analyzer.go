@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/cache"
 	"github.com/Drafteame/vulnerability-check-go/internal/gomod"
 )
 
@@ -48,7 +47,6 @@ type Analyzer struct {
 	resolver *Resolver
 	github   *GitHubClient
 	gitlab   *GitLabClient
-	cache    *cache.FileCache
 }
 
 // AnalyzerOption configures an Analyzer.
@@ -86,13 +84,6 @@ func WithGitHub(g *GitHubClient) AnalyzerOption {
 func WithGitLab(g *GitLabClient) AnalyzerOption {
 	return func(a *Analyzer) {
 		a.gitlab = g
-	}
-}
-
-// WithCache sets the file cache.
-func WithFileCache(c *cache.FileCache) AnalyzerOption {
-	return func(a *Analyzer) {
-		a.cache = c
 	}
 }
 

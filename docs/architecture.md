@@ -38,9 +38,6 @@ modcheck/
 │   │   ├── cli.go               # Terminal report renderer (lipgloss styling)
 │   │   ├── cli_test.go          # Report rendering tests
 │   │   └── types.go             # Report data structure
-│   ├── cache/
-│   │   ├── file.go              # File-based cache with TTL
-│   │   └── file_test.go         # Cache tests (write, read, expiry, disabled)
 │   └── config/
 │       ├── config.go            # .modcheck.yml parsing, duration strings, ignore lists
 │       └── config_test.go       # Config tests (YAML parsing, merge, validation)
@@ -255,15 +252,6 @@ main goroutine
 The exit code reflects whether the **program ran correctly**, not whether issues
 were found. Vulnerability findings and unmaintained dependencies are reported in
 the output but do not affect the exit code.
-
-## Caching strategy
-
-- **Location**: `~/.cache/modcheck/`
-- **Structure**: `{namespace}/{sanitized-key}.json` (e.g., `proxy/github.com_spf13_cobra_at_v1.8.0.json`)
-- **TTL**: 24 hours (hardcoded)
-- **Format**: JSON with `data`, `cached_at`, and `expires_at` fields
-
-Cache namespaces isolate data by source (proxy, github, gitlab, osv) so different TTLs could be applied per source in the future.
 
 ## Testing strategy
 
