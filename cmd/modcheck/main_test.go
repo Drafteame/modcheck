@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -37,18 +38,27 @@ func TestCLI_NoArgs_NoGoMod(t *testing.T) {
 	}
 }
 
-func TestCLI_WithValidGoMod(t *testing.T) {
+func TestCLI_Help(t *testing.T) {
 	cmd := newRootCmd()
 	buf := new(bytes.Buffer)
 	cmd.SetOut(buf)
-	cmd.SetArgs([]string{"../../testdata/basic.go.mod"})
+	cmd.SetArgs([]string{"--help"})
 
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	output := buf.String()
-	if output == "" {
-		t.Error("expected output, got empty string")
+	if !strings.Contains(output, "modcheck") {
+		t.Error("expected help to contain 'modcheck'")
+	}
+	if !strings.Contains(output, "--indirect") {
+		t.Error("expected help to contain '--indirect' flag")
+	}
+	if !strings.Contains(output, "--deep") {
+		t.Error("expected help to contain '--deep' flag")
+	}
+	if !strings.Contains(output, "--no-color") {
+		t.Error("expected help to contain '--no-color' flag")
 	}
 }

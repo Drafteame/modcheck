@@ -1,0 +1,22 @@
+# modcheck configuration file
+# Place this as .modcheck.yml in your project root.
+
+# Dependencies to ignore in health checks.
+# Use exact module paths or prefix patterns with a trailing *.
+ignore:
+  # - github.com/your-org/internal-fork  # We maintain this ourselves
+  # - golang.org/x/exp                   # Experimental by design
+  # - github.com/some-org/*              # Ignore all modules from this org
+
+# Duration after which a dependency with no new release is considered stale.
+# Format: Ny (years), Nm (months), Nd (days), or combinations like 2y3m.
+# Default: 2y
+stale_threshold: 2y
+
+# Duration after which a dependency with no new release triggers a warning.
+# Default: 1y
+warning_threshold: 1y
+
+# Include indirect (transitive) dependencies in the analysis.
+# Default: false
+indirect: false
