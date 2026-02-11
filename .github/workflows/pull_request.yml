@@ -37,6 +37,7 @@ jobs:
         run: go test -race ./...
 
   commit_lint:
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
