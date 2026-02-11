@@ -1,0 +1,39 @@
+version: 3
+
+tasks:
+  hooks:
+    desc: Install pre-commit hooks
+    cmds:
+      - pre-commit install --hook-type commit-msg --hook-type pre-commit
+    silent: true
+
+  lint:
+    desc: Run linters
+    cmds:
+      - golangci-lint run ./...
+      - go vet ./...
+    silent: true
+
+  test:
+    desc: Run tests with race detection and coverage
+    cmds:
+      - go test -race -coverprofile=coverage.out ./...
+    silent: true
+
+  build:
+    desc: Build the modcheck binary
+    cmds:
+      - go build -o modcheck ./cmd/modcheck
+    silent: true
+
+  fmt:
+    desc: Format code and organize imports
+    cmds:
+      - goimports-reviser ./...
+    silent: true
+
+  release:
+    desc: Create a release with goreleaser
+    cmds:
+      - goreleaser release --clean
+    silent: true

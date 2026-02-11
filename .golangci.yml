@@ -1,0 +1,23 @@
+version: "2"
+
+run:
+  concurrency: 4
+  allow-parallel-runners: true
+  allow-serial-runners: true
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - gocognit
+    - gocyclo
+    - maintidx
+    - gosec
+    - perfsprint
+    - prealloc
+    - reassign
+    - nilnil
