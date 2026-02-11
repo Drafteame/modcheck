@@ -16,8 +16,10 @@ modcheck/
 │   │   ├── parser_test.go       # Parser unit tests
 │   │   └── types.go             # Dependency and ModuleInfo types
 │   ├── vuln/
-│   │   ├── osv.go               # OSV.dev REST API client (batch queries + hydration)
+│   │   ├── osv.go               # OSV.dev REST API client (batch queries + hydration + NVD fallback)
 │   │   ├── osv_test.go          # OSV client tests with httptest mock servers
+│   │   ├── cvss.go              # CVSS v3.1 base score calculator (FIRST specification)
+│   │   ├── cvss_test.go         # CVSS vector parsing and calculation tests
 │   │   ├── govulncheck.go       # govulncheck wrapper via golang.org/x/vuln/scan
 │   │   ├── govulncheck_test.go  # govulncheck output parsing tests
 │   │   ├── types.go             # Vulnerability, ScanResult, Scanner interface
@@ -113,6 +115,25 @@ The batch endpoint accepts up to 1000 queries per request. Each query specifies 
 
 No authentication required. No rate limit documented.
 
+**CVSS vector parsing**: OSV severity entries often contain CVSS v3.1 vector strings
+(e.g., `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`) rather than plain numeric
+scores. The `cvss.go` module implements the full FIRST v3.1 base score calculation
+(lookup tables, ISS/Impact/Exploitability formulas, `roundUp` function).
+
+### NVD API (severity fallback)
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={CVE-ID}` | GET | Fetch CVSS score for a CVE when OSV has no severity data |
+
+Many Go advisories (especially `GO-*` IDs) have no severity field in OSV. When a
+vulnerability has UNKNOWN severity after OSV hydration, the scanner checks for CVE
+aliases and queries the NVD API as a fallback. Prefers CVSS v3.1, falls back to v3.0.
+
+- No authentication required.
+- Rate limit: 5 requests per 30 seconds without an API key.
+- Graceful degradation: any NVD error results in the vulnerability keeping UNKNOWN severity.
+
 ### Go module proxy (proxy.golang.org)
 
 | Endpoint | Returns |
@@ -149,7 +170,7 @@ Resolving a Go module path (e.g., `gorm.io/gorm`) to a repository URL (e.g., `ht
 
 1. **Proxy Origin** -- Query `proxy.golang.org/{module}/@latest`. The response's `Origin.URL` field contains the actual VCS URL. This is the most reliable method and works for any module.
 
-2. **Well-known hosts** -- If the module path starts with `github.com/` or `gitlab.com/`, extract owner and repo directly from the path. Handle version suffixes like `/v2`, `/v5`.
+2. **Well-known hosts** -- If the module path starts with `github.com/`, `gitlab.com/`, `golang.org/x/`, or `gopkg.in/`, extract owner and repo directly from the path. Handle version suffixes like `/v2`, `/v5`. For `gopkg.in`, the mapping rules are: `gopkg.in/pkg.vN` maps to `github.com/go-pkg/pkg`, and `gopkg.in/user/pkg.vN` maps to `github.com/user/pkg`.
 
 3. **go-import meta tag** -- Fetch `https://{module-root}?go-get=1` and parse the `<meta name="go-import">` HTML tag. This is the standard Go protocol for vanity URLs.
 
@@ -222,6 +243,17 @@ main goroutine
 - Within each, a semaphore pattern limits parallel API calls (default: 10 concurrent).
 - Each API service (proxy, GitHub, GitLab) is called sequentially within a single dependency's analysis to avoid thundering herd on any one service.
 - The OSV batch query is a single HTTP request. Only the hydration step (fetching full details per vuln ID) is parallelized.
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | Program executed successfully (regardless of findings) |
+| 2 | Command execution error (bad flags, missing go.mod, etc.) |
+
+The exit code reflects whether the **program ran correctly**, not whether issues
+were found. Vulnerability findings and unmaintained dependencies are reported in
+the output but do not affect the exit code.
 
 ## Caching strategy
 

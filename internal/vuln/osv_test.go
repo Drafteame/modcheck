@@ -487,3 +487,222 @@ func TestOSV_DeduplicateVulns(t *testing.T) {
 		t.Errorf("vulns count = %d, want 1 (should be deduplicated)", len(result.Vulnerabilities))
 	}
 }
+
+func TestOSV_CVSSVectorParsing(t *testing.T) {
+	// OSV returns a CVSS v3.1 vector string instead of a plain numeric score.
+	// The scanner should calculate the base score from the vector.
+	deps := []gomod.Dependency{
+		{Path: "github.com/vuln/pkg", Version: "v1.0.0", Direct: true},
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/querybatch":
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"results": []map[string]interface{}{
+					{
+						"vulns": []map[string]interface{}{
+							{"id": "GO-2024-0100"},
+						},
+					},
+				},
+			})
+		case "/v1/vulns/GO-2024-0100":
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"id":      "GO-2024-0100",
+				"summary": "Vuln with CVSS vector",
+				"aliases": []string{"CVE-2024-5555"},
+				"severity": []map[string]interface{}{
+					{
+						"type":  "CVSS_V3",
+						"score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+					},
+				},
+				"affected": []map[string]interface{}{
+					{
+						"package": map[string]interface{}{
+							"name":      "github.com/vuln/pkg",
+							"ecosystem": "Go",
+						},
+					},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	scanner := vuln.NewOSVScanner(
+		vuln.WithBaseURL(server.URL),
+		vuln.WithHTTPClient(server.Client()),
+	)
+
+	result, err := scanner.Scan(deps)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(result.Vulnerabilities) != 1 {
+		t.Fatalf("vulns count = %d, want 1", len(result.Vulnerabilities))
+	}
+
+	v := result.Vulnerabilities[0]
+	// CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H = 9.8 (CRITICAL)
+	if v.Severity != vuln.SeverityCritical {
+		t.Errorf("severity = %q, want %q", v.Severity, vuln.SeverityCritical)
+	}
+	if v.CVSSScore < 9.0 {
+		t.Errorf("CVSS score = %.1f, want >= 9.0", v.CVSSScore)
+	}
+}
+
+func TestOSV_NVDFallback(t *testing.T) {
+	// OSV returns no severity data at all. The scanner should fall back to NVD.
+	deps := []gomod.Dependency{
+		{Path: "github.com/aws/aws-sdk-go", Version: "v1.55.8", Direct: true},
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/querybatch":
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"results": []map[string]interface{}{
+					{
+						"vulns": []map[string]interface{}{
+							{"id": "GO-2022-0646"},
+						},
+					},
+				},
+			})
+		case "/v1/vulns/GO-2022-0646":
+			// OSV response with NO severity field
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"id":      "GO-2022-0646",
+				"summary": "In-band key negotiation issue",
+				"aliases": []string{"CVE-2020-8911"},
+				"affected": []map[string]interface{}{
+					{
+						"package": map[string]interface{}{
+							"name":      "github.com/aws/aws-sdk-go",
+							"ecosystem": "Go",
+						},
+					},
+				},
+				// NOTE: no "severity" field at all
+			})
+		case "/rest/json/cves/2.0":
+			// NVD response with CVSS score
+			cveID := r.URL.Query().Get("cveId")
+			if cveID != "CVE-2020-8911" {
+				http.NotFound(w, r)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"vulnerabilities": []map[string]interface{}{
+					{
+						"cve": map[string]interface{}{
+							"metrics": map[string]interface{}{
+								"cvssMetricV31": []map[string]interface{}{
+									{
+										"cvssData": map[string]interface{}{
+											"baseScore": 5.8,
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	// Both OSV and NVD point to the same mock server
+	scanner := vuln.NewOSVScanner(
+		vuln.WithBaseURL(server.URL),
+		vuln.WithHTTPClient(server.Client()),
+		vuln.WithNVDBaseURL(server.URL+"/rest/json/cves/2.0"),
+	)
+
+	result, err := scanner.Scan(deps)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(result.Vulnerabilities) != 1 {
+		t.Fatalf("vulns count = %d, want 1", len(result.Vulnerabilities))
+	}
+
+	v := result.Vulnerabilities[0]
+	if v.Severity == vuln.SeverityUnknown {
+		t.Error("severity should not be UNKNOWN after NVD fallback")
+	}
+	if v.Severity != vuln.SeverityMedium {
+		t.Errorf("severity = %q, want %q (5.8 is MEDIUM)", v.Severity, vuln.SeverityMedium)
+	}
+}
+
+func TestOSV_NVDFallbackGracefulDegradation(t *testing.T) {
+	// NVD returns an error. The scanner should gracefully degrade to UNKNOWN.
+	deps := []gomod.Dependency{
+		{Path: "github.com/aws/aws-sdk-go", Version: "v1.55.8", Direct: true},
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/querybatch":
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"results": []map[string]interface{}{
+					{
+						"vulns": []map[string]interface{}{
+							{"id": "GO-2022-0646"},
+						},
+					},
+				},
+			})
+		case "/v1/vulns/GO-2022-0646":
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"id":      "GO-2022-0646",
+				"summary": "In-band key negotiation issue",
+				"aliases": []string{"CVE-2020-8911"},
+				"affected": []map[string]interface{}{
+					{
+						"package": map[string]interface{}{
+							"name":      "github.com/aws/aws-sdk-go",
+							"ecosystem": "Go",
+						},
+					},
+				},
+			})
+		default:
+			// NVD endpoint returns 500
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
+
+	scanner := vuln.NewOSVScanner(
+		vuln.WithBaseURL(server.URL),
+		vuln.WithHTTPClient(server.Client()),
+		vuln.WithNVDBaseURL(server.URL+"/rest/json/cves/2.0"),
+	)
+
+	result, err := scanner.Scan(deps)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Should still get the vulnerability, just with UNKNOWN severity
+	if len(result.Vulnerabilities) != 1 {
+		t.Fatalf("vulns count = %d, want 1", len(result.Vulnerabilities))
+	}
+
+	v := result.Vulnerabilities[0]
+	if v.Severity != vuln.SeverityUnknown {
+		t.Errorf("severity = %q, want %q (NVD failed, should stay UNKNOWN)", v.Severity, vuln.SeverityUnknown)
+	}
+}

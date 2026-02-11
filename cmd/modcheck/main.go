@@ -207,11 +207,6 @@ func run(cmd *cobra.Command, path string, opts runOptions) error {
 	)
 	renderer.Render(r)
 
-	// Exit code
-	if r.HasIssues() {
-		os.Exit(1)
-	}
-
 	return nil
 }
 

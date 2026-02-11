@@ -75,11 +75,17 @@ func (r *Resolver) Resolve(ctx context.Context, modulePath string, originURL str
 func resolveWellKnownHost(modulePath string) *RepoInfo {
 	parts := strings.Split(modulePath, "/")
 
+	host := parts[0]
+
+	// gopkg.in needs special handling before the len(parts) < 3 guard,
+	// because gopkg.in/yaml.v3 has only 2 parts.
+	if host == "gopkg.in" {
+		return resolveGopkgIn(parts[1:])
+	}
+
 	if len(parts) < 3 {
 		return nil
 	}
-
-	host := parts[0]
 
 	switch {
 	case host == "golang.org" && len(parts) >= 3 && parts[1] == "x":
@@ -286,5 +292,69 @@ func stripVersionSuffix(s string) string {
 	if isVersionElement(s) {
 		return ""
 	}
+	return s
+}
+
+// resolveGopkgIn maps gopkg.in import paths to their GitHub repositories.
+// Rules (see https://labix.org/gopkg.in):
+//   - gopkg.in/pkg.vN       -> github.com/go-pkg/pkg
+//   - gopkg.in/user/pkg.vN  -> github.com/user/pkg
+func resolveGopkgIn(pathParts []string) *RepoInfo {
+	if len(pathParts) == 0 {
+		return nil
+	}
+
+	switch len(pathParts) {
+	case 1:
+		// gopkg.in/pkg.vN -> github.com/go-pkg/pkg
+		pkg := stripGopkgVersion(pathParts[0])
+		if pkg == "" {
+			return nil
+		}
+		owner := "go-" + pkg
+		return &RepoInfo{
+			Host:  HostGitHub,
+			URL:   fmt.Sprintf("https://github.com/%s/%s", owner, pkg),
+			Owner: owner,
+			Repo:  pkg,
+		}
+
+	default:
+		// gopkg.in/user/pkg.vN -> github.com/user/pkg
+		// (extra path elements beyond user/pkg are ignored)
+		user := pathParts[0]
+		pkg := stripGopkgVersion(pathParts[1])
+		if pkg == "" {
+			return nil
+		}
+		return &RepoInfo{
+			Host:  HostGitHub,
+			URL:   fmt.Sprintf("https://github.com/%s/%s", user, pkg),
+			Owner: user,
+			Repo:  pkg,
+		}
+	}
+}
+
+// stripGopkgVersion removes the .vN suffix from a gopkg.in package name.
+// e.g., "yaml.v3" -> "yaml", "mgo.v2" -> "mgo"
+// Returns empty string if the input has no recognisable package name.
+func stripGopkgVersion(s string) string {
+	if idx := strings.LastIndex(s, "."); idx > 0 {
+		suffix := s[idx+1:]
+		if len(suffix) >= 2 && suffix[0] == 'v' {
+			allDigits := true
+			for _, c := range suffix[1:] {
+				if c < '0' || c > '9' {
+					allDigits = false
+					break
+				}
+			}
+			if allDigits {
+				return s[:idx]
+			}
+		}
+	}
+	// No .vN suffix — return as-is (could be a sub-package path element)
 	return s
 }

@@ -20,12 +20,18 @@ const (
 	osvVulnPath    = "/v1/vulns/"
 	maxBatchSize   = 1000
 	defaultTimeout = 30 * time.Second
+
+	nvdAPIBase    = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+	nvdAPITimeout = 10 * time.Second
 )
 
 // OSVScanner implements Scanner using the OSV.dev REST API.
 type OSVScanner struct {
 	client  *http.Client
 	baseURL string
+
+	// nvdBaseURL is the NVD API base URL for severity fallback.
+	nvdBaseURL string
 
 	// maxConcurrent controls how many hydration requests run in parallel.
 	maxConcurrent int
@@ -57,6 +63,13 @@ func WithMaxConcurrent(n int) OSVOption {
 	}
 }
 
+// WithNVDBaseURL overrides the NVD API base URL (useful for testing).
+func WithNVDBaseURL(url string) OSVOption {
+	return func(s *OSVScanner) {
+		s.nvdBaseURL = url
+	}
+}
+
 // NewOSVScanner creates a new OSV.dev vulnerability scanner.
 func NewOSVScanner(opts ...OSVOption) *OSVScanner {
 	s := &OSVScanner{
@@ -64,6 +77,7 @@ func NewOSVScanner(opts ...OSVOption) *OSVScanner {
 			Timeout: defaultTimeout,
 		},
 		baseURL:       osvAPIBase,
+		nvdBaseURL:    nvdAPIBase,
 		maxConcurrent: 10,
 	}
 
@@ -275,8 +289,14 @@ func (s *OSVScanner) hydrateVulns(ctx context.Context, vulnToDeps map[string][]g
 				return
 			}
 
-			vuln := mapOSVToVuln(detail, affectedDeps)
-			results <- hydrateResult{vuln: vuln}
+			v := mapOSVToVuln(detail, affectedDeps)
+
+			// If severity is still unknown, try NVD fallback
+			if v.Severity == SeverityUnknown {
+				v = s.enrichSeverityFromNVD(ctx, v)
+			}
+
+			results <- hydrateResult{vuln: v}
 		}(vulnID, deps)
 	}
 
@@ -407,7 +427,7 @@ func extractCVSSScore(severities []osvCVSS) float64 {
 }
 
 // parseCVSSVector attempts to extract a numeric score from a CVSS vector string or number.
-// For CVSS vectors, it uses a simplified mapping. For plain numbers, it parses directly.
+// It handles plain numeric scores and CVSS v3.x vector strings.
 func parseCVSSVector(score string) float64 {
 	// Try parsing as a plain number first
 	var f float64
@@ -415,8 +435,115 @@ func parseCVSSVector(score string) float64 {
 		return f
 	}
 
-	// For CVSS vector strings, we can't easily derive the exact score without
-	// a full CVSS calculator. Return 0 and rely on severity string parsing.
+	// Try CVSS v3.1/v3.0 vector string calculation
+	if strings.HasPrefix(score, "CVSS:3") {
+		if baseScore, err := CalculateCVSS31(score); err == nil {
+			return baseScore
+		}
+	}
+
+	return 0
+}
+
+// --- NVD API fallback for severity enrichment ---
+
+// nvdResponse is the top-level NVD API v2.0 response.
+type nvdResponse struct {
+	Vulnerabilities []nvdVulnWrapper `json:"vulnerabilities"`
+}
+
+type nvdVulnWrapper struct {
+	CVE nvdCVE `json:"cve"`
+}
+
+type nvdCVE struct {
+	Metrics nvdMetrics `json:"metrics"`
+}
+
+type nvdMetrics struct {
+	CvssMetricV31 []nvdCVSSMetric `json:"cvssMetricV31"`
+	CvssMetricV30 []nvdCVSSMetric `json:"cvssMetricV30"`
+}
+
+type nvdCVSSMetric struct {
+	CvssData nvdCVSSData `json:"cvssData"`
+}
+
+type nvdCVSSData struct {
+	BaseScore float64 `json:"baseScore"`
+}
+
+// enrichSeverityFromNVD attempts to fetch CVSS scores from NVD for vulnerabilities
+// that have UNKNOWN severity after OSV hydration. It looks for CVE aliases in the
+// vulnerability and queries the NVD API.
+func (s *OSVScanner) enrichSeverityFromNVD(ctx context.Context, v Vulnerability) Vulnerability {
+	// Find a CVE alias
+	var cveID string
+	for _, alias := range v.Aliases {
+		if strings.HasPrefix(alias, "CVE-") {
+			cveID = alias
+			break
+		}
+	}
+	// Also check the primary ID
+	if cveID == "" && strings.HasPrefix(v.ID, "CVE-") {
+		cveID = v.ID
+	}
+
+	if cveID == "" {
+		return v
+	}
+
+	score := s.fetchNVDScore(ctx, cveID)
+	if score > 0 {
+		v.CVSSScore = score
+		v.Severity = SeverityFromCVSS(score)
+	}
+
+	return v
+}
+
+// fetchNVDScore queries the NVD API for the CVSS base score of a given CVE.
+// Returns 0 on any error (graceful degradation).
+func (s *OSVScanner) fetchNVDScore(ctx context.Context, cveID string) float64 {
+	nvdCtx, cancel := context.WithTimeout(ctx, nvdAPITimeout)
+	defer cancel()
+
+	url := fmt.Sprintf("%s?cveId=%s", s.nvdBaseURL, cveID)
+	req, err := http.NewRequestWithContext(nvdCtx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0
+	}
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return 0
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return 0
+	}
+
+	var nvdResp nvdResponse
+	if err := json.NewDecoder(resp.Body).Decode(&nvdResp); err != nil {
+		return 0
+	}
+
+	if len(nvdResp.Vulnerabilities) == 0 {
+		return 0
+	}
+
+	cve := nvdResp.Vulnerabilities[0].CVE
+
+	// Prefer CVSS v3.1, fall back to v3.0
+	if len(cve.Metrics.CvssMetricV31) > 0 {
+		return cve.Metrics.CvssMetricV31[0].CvssData.BaseScore
+	}
+	if len(cve.Metrics.CvssMetricV30) > 0 {
+		return cve.Metrics.CvssMetricV30[0].CvssData.BaseScore
+	}
+
 	return 0
 }
 

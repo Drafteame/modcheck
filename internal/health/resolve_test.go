@@ -202,6 +202,52 @@ func TestResolve_GolangOrgXWithOrigin(t *testing.T) {
 	}
 }
 
+func TestResolve_GopkgInSingleElement(t *testing.T) {
+	resolver := health.NewResolver()
+
+	// gopkg.in/yaml.v3 -> github.com/go-yaml/yaml
+	info, err := resolver.Resolve(context.Background(), "gopkg.in/yaml.v3", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if info.Host != health.HostGitHub {
+		t.Errorf("host = %q, want %q", info.Host, health.HostGitHub)
+	}
+	if info.Owner != "go-yaml" {
+		t.Errorf("owner = %q, want %q", info.Owner, "go-yaml")
+	}
+	if info.Repo != "yaml" {
+		t.Errorf("repo = %q, want %q", info.Repo, "yaml")
+	}
+	if info.URL != "https://github.com/go-yaml/yaml" {
+		t.Errorf("url = %q, want %q", info.URL, "https://github.com/go-yaml/yaml")
+	}
+}
+
+func TestResolve_GopkgInTwoElement(t *testing.T) {
+	resolver := health.NewResolver()
+
+	// gopkg.in/natefinch/lumberjack.v2 -> github.com/natefinch/lumberjack
+	info, err := resolver.Resolve(context.Background(), "gopkg.in/natefinch/lumberjack.v2", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if info.Host != health.HostGitHub {
+		t.Errorf("host = %q, want %q", info.Host, health.HostGitHub)
+	}
+	if info.Owner != "natefinch" {
+		t.Errorf("owner = %q, want %q", info.Owner, "natefinch")
+	}
+	if info.Repo != "lumberjack" {
+		t.Errorf("repo = %q, want %q", info.Repo, "lumberjack")
+	}
+	if info.URL != "https://github.com/natefinch/lumberjack" {
+		t.Errorf("url = %q, want %q", info.URL, "https://github.com/natefinch/lumberjack")
+	}
+}
+
 func TestResolve_UnknownHost(t *testing.T) {
 	resolver := health.NewResolver()
 
