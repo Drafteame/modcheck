@@ -83,11 +83,6 @@ func (g *GitHubClient) GetRepoHealth(ctx context.Context, owner, repo string) (*
 	return signals, nil
 }
 
-// HasToken returns true if a GitHub token is configured.
-func (g *GitHubClient) HasToken() bool {
-	return os.Getenv("GITHUB_TOKEN") != ""
-}
-
 // NewTestGitHubClient creates a GitHubClient pointing at a custom base URL (for testing).
 func NewTestGitHubClient(baseURL string, httpClient *http.Client) *GitHubClient {
 	c, _ := github.NewEnterpriseClient(baseURL, baseURL, httpClient)

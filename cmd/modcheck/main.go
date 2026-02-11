@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
 	"sort"
 	"time"
 
@@ -89,17 +91,43 @@ type runOptions struct {
 
 func run(cmd *cobra.Command, path string, opts runOptions) error {
 	start := time.Now()
-	ctx := context.Background()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
 	w := cmd.OutOrStdout()
 
-	// Load config
+	cfg := loadConfig(w, opts)
+
+	modInfo, err := gomod.Parse(path)
+	if err != nil {
+		return fmt.Errorf("failed to parse go.mod: %w", err)
+	}
+
+	deps, err := selectDeps(modInfo, cfg)
+	if err != nil {
+		return err
+	}
+
+	scanResult, healthResults := runScans(ctx, w, path, deps, cfg, opts)
+
+	r := buildReport(modInfo, scanResult, healthResults, time.Since(start))
+
+	renderer := report.NewCLIRenderer(w,
+		report.WithNoColor(opts.noColor),
+		report.WithVerbose(opts.verbose),
+	)
+	renderer.Render(r)
+
+	return nil
+}
+
+// loadConfig reads configuration from file and applies CLI flag overrides.
+func loadConfig(w io.Writer, opts runOptions) config.Config {
 	cfg, err := config.LoadFromFile(opts.configPath)
 	if err != nil {
 		fmt.Fprintf(w, "Warning: could not load config: %v\n", err)
 		cfg = config.DefaultConfig()
 	}
 
-	// CLI flags override config
 	if opts.indirect {
 		cfg.Indirect = true
 	}
@@ -107,39 +135,38 @@ func run(cmd *cobra.Command, path string, opts runOptions) error {
 		cfg.StaleThreshold = opts.staleThreshold
 	}
 
-	// Parse go.mod
-	modInfo, err := gomod.Parse(path)
-	if err != nil {
-		return fmt.Errorf("failed to parse go.mod: %w", err)
-	}
+	return cfg
+}
 
-	// Select dependencies
-	allDeps := modInfo.Dependencies
-	deps := allDeps
+// selectDeps selects and filters dependencies based on configuration.
+func selectDeps(modInfo *gomod.ModuleInfo, cfg config.Config) ([]gomod.Dependency, error) {
+	deps := modInfo.Dependencies
 	if !cfg.Indirect {
 		deps = modInfo.DirectDeps()
 	}
 
-	// Filter ignored deps
-	var filteredDeps []gomod.Dependency
+	var filtered []gomod.Dependency
 	for _, d := range deps {
 		if !cfg.IsIgnored(d.Path) {
-			filteredDeps = append(filteredDeps, d)
+			filtered = append(filtered, d)
 		}
 	}
-	deps = filteredDeps
 
-	// Parse thresholds
+	return filtered, nil
+}
+
+// runScans runs vulnerability scanning and health analysis concurrently,
+// then optionally runs a deep govulncheck scan.
+func runScans(ctx context.Context, w io.Writer, path string, deps []gomod.Dependency, cfg config.Config, opts runOptions) (*vuln.ScanResult, []health.DependencyHealth) {
 	staleThreshold, err := cfg.ParseStaleThreshold()
 	if err != nil {
-		return fmt.Errorf("invalid stale threshold: %w", err)
+		fmt.Fprintf(w, "Warning: invalid stale threshold: %v\n", err)
 	}
 	warningThreshold, err := cfg.ParseWarningThreshold()
 	if err != nil {
-		return fmt.Errorf("invalid warning threshold: %w", err)
+		fmt.Fprintf(w, "Warning: invalid warning threshold: %v\n", err)
 	}
 
-	// Run vulnerability scan and health analysis concurrently
 	type vulnResult struct {
 		result *vuln.ScanResult
 		err    error
@@ -152,14 +179,12 @@ func run(cmd *cobra.Command, path string, opts runOptions) error {
 	vulnCh := make(chan vulnResult, 1)
 	healthCh := make(chan healthResult, 1)
 
-	// Vulnerability scanning
 	go func() {
 		scanner := vuln.NewOSVScanner()
-		result, err := scanner.ScanWithContext(ctx, deps)
-		vulnCh <- vulnResult{result: result, err: err}
+		result, scanErr := scanner.ScanWithContext(ctx, deps)
+		vulnCh <- vulnResult{result: result, err: scanErr}
 	}()
 
-	// Health analysis
 	go func() {
 		analyzer := health.NewAnalyzer(
 			health.WithAnalyzerConfig(health.AnalyzerConfig{
@@ -169,11 +194,10 @@ func run(cmd *cobra.Command, path string, opts runOptions) error {
 				IncludeIndirect:  cfg.Indirect,
 			}),
 		)
-		results, err := analyzer.Analyze(ctx, deps)
-		healthCh <- healthResult{results: results, err: err}
+		results, analyzeErr := analyzer.Analyze(ctx, deps)
+		healthCh <- healthResult{results: results, err: analyzeErr}
 	}()
 
-	// Collect results
 	vr := <-vulnCh
 	hr := <-healthCh
 
@@ -194,20 +218,7 @@ func run(cmd *cobra.Command, path string, opts runOptions) error {
 		}
 	}
 
-	// Merge vulnerability results
-	scanResult := vuln.MergeResults(vr.result, deepResult)
-
-	// Build report
-	r := buildReport(modInfo, scanResult, hr.results, time.Since(start))
-
-	// Render
-	renderer := report.NewCLIRenderer(w,
-		report.WithNoColor(opts.noColor),
-		report.WithVerbose(opts.verbose),
-	)
-	renderer.Render(r)
-
-	return nil
+	return vuln.MergeResults(vr.result, deepResult), hr.results
 }
 
 func buildReport(

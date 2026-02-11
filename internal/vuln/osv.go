@@ -229,39 +229,51 @@ func (s *OSVScanner) queryBatch(ctx context.Context, deps []gomod.Dependency) (*
 			end = len(queries)
 		}
 
-		batch := osvBatchRequest{Queries: queries[i:end]}
-		body, err := json.Marshal(batch)
+		results, err := s.queryBatchChunk(ctx, queries[i:end])
 		if err != nil {
-			return nil, fmt.Errorf("marshaling batch request: %w", err)
+			return nil, err
 		}
 
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-			s.baseURL+osvBatchPath, bytes.NewReader(body))
-		if err != nil {
-			return nil, fmt.Errorf("creating request: %w", err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-
-		resp, err := s.client.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("sending request: %w", err)
-		}
-		defer resp.Body.Close()
-
-		if resp.StatusCode != http.StatusOK {
-			respBody, _ := io.ReadAll(resp.Body)
-			return nil, fmt.Errorf("OSV API returned status %d: %s", resp.StatusCode, string(respBody))
-		}
-
-		var batchResp osvBatchResponse
-		if err := json.NewDecoder(resp.Body).Decode(&batchResp); err != nil {
-			return nil, fmt.Errorf("decoding response: %w", err)
-		}
-
-		allResults = append(allResults, batchResp.Results...)
+		allResults = append(allResults, results...)
 	}
 
 	return &osvBatchResponse{Results: allResults}, nil
+}
+
+// queryBatchChunk sends a single batch of queries to the OSV API.
+// Extracting this from the loop ensures resp.Body.Close() runs after each chunk
+// rather than accumulating defers until the outer function returns.
+func (s *OSVScanner) queryBatchChunk(ctx context.Context, queries []osvQuery) ([]osvBatchResult, error) {
+	batch := osvBatchRequest{Queries: queries}
+	body, err := json.Marshal(batch)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling batch request: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		s.baseURL+osvBatchPath, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("creating request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("sending request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("OSV API returned status %d: %s", resp.StatusCode, string(respBody))
+	}
+
+	var batchResp osvBatchResponse
+	if err := json.NewDecoder(resp.Body).Decode(&batchResp); err != nil {
+		return nil, fmt.Errorf("decoding response: %w", err)
+	}
+
+	return batchResp.Results, nil
 }
 
 // hydrateVulns fetches full details for each unique vulnerability ID.

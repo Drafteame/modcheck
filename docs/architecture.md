@@ -284,9 +284,10 @@ Run a specific package: `go test ./internal/vuln/...`
 
 ### Adding a new vulnerability scanner
 
-1. Implement the `Scanner` interface defined in `internal/vuln/types.go`
-2. Wire it into `cmd/modcheck/main.go` alongside the existing OSV scanner
-3. Use `vuln.MergeResults()` to combine findings from multiple scanners
+1. Create a new scanner type in `internal/vuln/` following the pattern of `osv.go`
+2. Implement `ScanWithContext(ctx, deps)` method that returns `*ScanResult`
+3. Wire it into `cmd/modcheck/main.go`'s `runScans` function alongside the existing OSV scanner
+4. Use `vuln.MergeResults()` to combine findings from multiple scanners
 
 ## Dependencies
 

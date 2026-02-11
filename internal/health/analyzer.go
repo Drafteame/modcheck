@@ -3,6 +3,7 @@ package health
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,6 +107,14 @@ func NewAnalyzer(opts ...AnalyzerOption) *Analyzer {
 	}
 	if a.github == nil {
 		a.github = NewGitHubClient()
+	}
+	if a.gitlab == nil {
+		gl, err := NewGitLabClient()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: GitLab client init failed: %v\n", err)
+		} else {
+			a.gitlab = gl
+		}
 	}
 
 	return a
@@ -226,69 +235,21 @@ func (a *Analyzer) analyzeDep(ctx context.Context, dep gomod.Dependency) (Depend
 }
 
 // classify determines the health classification based on all available signals.
-// It uses a two-factor approach: tag age is the primary signal, but recent
-// repository activity (pushes/commits) can upgrade a STALE/WARNING to HEALTHY
-// when the project is actively maintained despite infrequent releases.
+// It chains sub-classifiers in priority order and falls back to HEALTHY/UNKNOWN.
 func (a *Analyzer) classify(h DependencyHealth) (Classification, string) {
 	now := time.Now()
 
-	// Check for archived repository (highest priority)
-	if h.RepoHealth != nil && h.RepoHealth.Available && h.RepoHealth.Archived {
-		return ClassArchived, "Repository is archived on " + string(h.Repo.Host)
+	if class, reason, ok := classifyArchived(h); ok {
+		return class, reason
+	}
+	if class, reason, ok := a.classifyByTagAge(h, now); ok {
+		return class, reason
+	}
+	if class, reason, ok := a.classifyByPushDate(h, now); ok {
+		return class, reason
 	}
 
-	// Check release staleness with repo activity override.
-	// Use the smaller of WarningThreshold and StaleThreshold as the entry gate,
-	// since users may configure StaleThreshold < WarningThreshold.
-	if h.VersionInfo != nil && !h.VersionInfo.LatestTime.IsZero() {
-		tagAge := now.Sub(h.VersionInfo.LatestTime)
-		minThreshold := a.config.WarningThreshold
-		if a.config.StaleThreshold < minThreshold {
-			minThreshold = a.config.StaleThreshold
-		}
-
-		if tagAge > minThreshold {
-			// Two-factor check: if repo has recent pushes, the project is
-			// actively maintained even if tags are old (common for golang.org/x/* repos)
-			if isRepoActiveFor(h, a.config.WarningThreshold) {
-				pushAge := now.Sub(h.RepoHealth.LastPush)
-				reason := fmt.Sprintf("Latest tag %s old (repo active, last push %s ago)",
-					formatDuration(tagAge), formatDuration(pushAge))
-				return ClassHealthy, reason
-			}
-
-			// No repo activity data or repo is also inactive — classify by tag age
-			if tagAge > a.config.StaleThreshold {
-				reason := fmt.Sprintf("No releases in %s", formatDuration(tagAge))
-				if h.RepoHealth != nil && h.RepoHealth.Available && !h.RepoHealth.LastPush.IsZero() {
-					pushAge := now.Sub(h.RepoHealth.LastPush)
-					reason += fmt.Sprintf(" | Last push: %s ago", formatDuration(pushAge))
-				}
-				return ClassStale, reason
-			}
-
-			reason := fmt.Sprintf("No releases in %s", formatDuration(tagAge))
-			if h.RepoHealth != nil && h.RepoHealth.Available && h.RepoHealth.OpenIssues > 50 {
-				reason += fmt.Sprintf(" | %d open issues", h.RepoHealth.OpenIssues)
-			}
-			return ClassWarning, reason
-		}
-	}
-
-	// If we have repo health but no version info, use push date
-	if h.RepoHealth != nil && h.RepoHealth.Available && h.VersionInfo == nil {
-		if !h.RepoHealth.LastPush.IsZero() {
-			pushAge := now.Sub(h.RepoHealth.LastPush)
-			if pushAge > a.config.StaleThreshold {
-				return ClassStale, fmt.Sprintf("No activity in %s", formatDuration(pushAge))
-			}
-			if pushAge > a.config.WarningThreshold {
-				return ClassWarning, fmt.Sprintf("Low activity | Last push: %s ago", formatDuration(pushAge))
-			}
-		}
-	}
-
-	// If no data at all
+	// No data at all
 	if h.VersionInfo == nil && (h.RepoHealth == nil || !h.RepoHealth.Available) {
 		return ClassUnknown, "Could not fetch health data"
 	}
@@ -296,12 +257,81 @@ func (a *Analyzer) classify(h DependencyHealth) (Classification, string) {
 	return ClassHealthy, ""
 }
 
-// isRepoActiveFor checks whether the repo has recent push activity.
-func isRepoActiveFor(h DependencyHealth, warningThreshold time.Duration) bool {
+// classifyArchived checks whether the repository is archived.
+func classifyArchived(h DependencyHealth) (Classification, string, bool) {
+	if h.RepoHealth != nil && h.RepoHealth.Available && h.RepoHealth.Archived {
+		return ClassArchived, "Repository is archived on " + string(h.Repo.Host), true
+	}
+	return "", "", false
+}
+
+// classifyByTagAge classifies based on the latest tag age, with a repo-activity override.
+// If the tag is old but the repo has recent pushes, the dependency is considered healthy.
+func (a *Analyzer) classifyByTagAge(h DependencyHealth, now time.Time) (Classification, string, bool) {
+	if h.VersionInfo == nil || h.VersionInfo.LatestTime.IsZero() {
+		return "", "", false
+	}
+
+	tagAge := now.Sub(h.VersionInfo.LatestTime)
+	minThreshold := a.config.WarningThreshold
+	if a.config.StaleThreshold < minThreshold {
+		minThreshold = a.config.StaleThreshold
+	}
+
+	if tagAge <= minThreshold {
+		return "", "", false
+	}
+
+	// Two-factor check: recent repo pushes override staleness
+	if isRepoRecentlyActive(h, now, a.config.WarningThreshold) {
+		pushAge := now.Sub(h.RepoHealth.LastPush)
+		reason := fmt.Sprintf("Latest tag %s old (repo active, last push %s ago)",
+			formatDuration(tagAge), formatDuration(pushAge))
+		return ClassHealthy, reason, true
+	}
+
+	// Stale vs Warning based on tag age
+	if tagAge > a.config.StaleThreshold {
+		reason := fmt.Sprintf("No releases in %s", formatDuration(tagAge))
+		if h.RepoHealth != nil && h.RepoHealth.Available && !h.RepoHealth.LastPush.IsZero() {
+			pushAge := now.Sub(h.RepoHealth.LastPush)
+			reason += fmt.Sprintf(" | Last push: %s ago", formatDuration(pushAge))
+		}
+		return ClassStale, reason, true
+	}
+
+	reason := fmt.Sprintf("No releases in %s", formatDuration(tagAge))
+	if h.RepoHealth != nil && h.RepoHealth.Available && h.RepoHealth.OpenIssues > 50 {
+		reason += fmt.Sprintf(" | %d open issues", h.RepoHealth.OpenIssues)
+	}
+	return ClassWarning, reason, true
+}
+
+// classifyByPushDate classifies when we have repo health but no version info.
+func (a *Analyzer) classifyByPushDate(h DependencyHealth, now time.Time) (Classification, string, bool) {
+	if h.RepoHealth == nil || !h.RepoHealth.Available || h.VersionInfo != nil {
+		return "", "", false
+	}
+	if h.RepoHealth.LastPush.IsZero() {
+		return "", "", false
+	}
+
+	pushAge := now.Sub(h.RepoHealth.LastPush)
+	if pushAge > a.config.StaleThreshold {
+		return ClassStale, fmt.Sprintf("No activity in %s", formatDuration(pushAge)), true
+	}
+	if pushAge > a.config.WarningThreshold {
+		return ClassWarning, fmt.Sprintf("Low activity | Last push: %s ago", formatDuration(pushAge)), true
+	}
+	return "", "", false
+}
+
+// isRepoRecentlyActive checks whether the repo has recent push activity.
+func isRepoRecentlyActive(h DependencyHealth, now time.Time, warningThreshold time.Duration) bool {
 	if h.RepoHealth == nil || !h.RepoHealth.Available || h.RepoHealth.LastPush.IsZero() {
 		return false
 	}
-	pushAge := time.Since(h.RepoHealth.LastPush)
+	pushAge := now.Sub(h.RepoHealth.LastPush)
 	return pushAge <= warningThreshold
 }
 

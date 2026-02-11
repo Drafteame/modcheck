@@ -1,7 +1,5 @@
 package vuln
 
-import "github.com/Drafteame/vulnerability-check-go/internal/gomod"
-
 // Severity represents the severity level of a vulnerability.
 type Severity string
 
@@ -87,12 +85,6 @@ func (r *ScanResult) ThirdPartyVulns() []Vulnerability {
 		}
 	}
 	return thirdParty
-}
-
-// Scanner defines the interface for vulnerability scanners.
-type Scanner interface {
-	// Scan checks the given dependencies for known vulnerabilities.
-	Scan(deps []gomod.Dependency) (*ScanResult, error)
 }
 
 // SeverityFromCVSS maps a CVSS v3 score to a severity level.
