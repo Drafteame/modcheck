@@ -10,6 +10,7 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
+        modcheckVersion = "0.1.0";
       in
       {
         devShells.default = pkgs.mkShell {
@@ -26,6 +27,35 @@
           shellHook = ''
             export GOROOT="${pkgs.go}/share/go"
           '';
+        };
+
+        packages.default = pkgs.buildGoModule {
+          pname = "modcheck";
+          version = modcheckVersion;
+
+          subPackages = [ "cmd/modcheck" ];
+
+          src = ./.;
+
+          ldflags = [
+            "-s"
+            "-w"
+            "-X 'main.version=nix-v${modcheckVersion}'"
+          ];
+
+          env.CGO_ENABLED = false;
+          env.GOWORK = "off";
+
+          vendorHash = "sha256-+ly2R9mzFLVP3d40qppiA9Nk41gzeojJIDBTBvCyJrU=";
+
+          meta = {
+            description = "Check Go dependencies for vulnerabilities and maintenance health";
+            mainProgram = "modcheck";
+          };
+        };
+
+        apps.default = flake-utils.lib.mkApp {
+          drv = self.packages.${system}.default;
         };
       }
     );
