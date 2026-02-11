@@ -248,7 +248,13 @@ func buildReport(
 		case health.ClassArchived, health.ClassStale, health.ClassWarning:
 			r.UnmaintainedDeps = append(r.UnmaintainedDeps, h)
 		case health.ClassHealthy:
-			r.HealthyDeps = append(r.HealthyDeps, h)
+			// Healthy deps with notes (old tag but active repo, newer major version)
+			// go to a separate section so they're always visible
+			if h.Reason != "" || h.NewerMajorVersion != "" {
+				r.NoteDeps = append(r.NoteDeps, h)
+			} else {
+				r.HealthyDeps = append(r.HealthyDeps, h)
+			}
 		default:
 			r.UnknownDeps = append(r.UnknownDeps, h)
 		}

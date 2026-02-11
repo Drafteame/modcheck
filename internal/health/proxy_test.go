@@ -148,3 +148,54 @@ func TestProxy_LatestEndpointFailure(t *testing.T) {
 		t.Fatal("expected error when /@latest returns 404, got nil")
 	}
 }
+
+func TestProxy_CheckModuleExists(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/github.com/google/go-github/v71/@latest":
+			fmt.Fprintf(w, `{"Version":"v71.0.0","Time":"2025-04-07T00:00:00Z"}`)
+		case "/github.com/google/go-github/v70/@latest":
+			fmt.Fprintf(w, `{"Version":"v70.0.0","Time":"2025-03-17T00:00:00Z"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := health.NewProxyClient(
+		health.WithProxyBaseURL(server.URL),
+		health.WithProxyHTTPClient(server.Client()),
+	)
+
+	// Existing module
+	version, ok := client.CheckModuleExists(context.Background(), "github.com/google/go-github/v71")
+	if !ok {
+		t.Fatal("expected v71 to exist")
+	}
+	if version != "v71.0.0" {
+		t.Errorf("version = %q, want %q", version, "v71.0.0")
+	}
+
+	// Non-existing module
+	_, ok = client.CheckModuleExists(context.Background(), "github.com/google/go-github/v99")
+	if ok {
+		t.Fatal("expected v99 to not exist")
+	}
+}
+
+func TestProxy_CheckModuleExistsNotFound(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	client := health.NewProxyClient(
+		health.WithProxyBaseURL(server.URL),
+		health.WithProxyHTTPClient(server.Client()),
+	)
+
+	_, ok := client.CheckModuleExists(context.Background(), "github.com/nonexistent/mod/v2")
+	if ok {
+		t.Fatal("expected module to not exist")
+	}
+}

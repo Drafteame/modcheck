@@ -52,6 +52,7 @@ func (r *CLIRenderer) Render(report *Report) {
 	r.renderHeader(report)
 	r.renderVulnerabilities(report)
 	r.renderUnmaintained(report)
+	r.renderNotes(report)
 	r.renderStdlibNotes(report)
 
 	if r.verbose {
@@ -160,7 +161,36 @@ func (r *CLIRenderer) renderUnmaintainedDep(dep health.DependencyHealth) {
 		}
 	}
 
+	if dep.NewerMajorVersion != "" {
+		fmt.Fprintf(r.w, "            Newer major version available: %s\n", dep.NewerMajorVersion)
+	}
+
 	fmt.Fprintln(r.w)
+}
+
+func (r *CLIRenderer) renderNotes(report *Report) {
+	if len(report.NoteDeps) == 0 {
+		return
+	}
+
+	sectionStyle := r.style().Bold(true)
+	fmt.Fprintln(r.w, sectionStyle.Render("  ── NOTES ────────────────────────────────────────────────────"))
+	fmt.Fprintln(r.w)
+
+	for _, dep := range report.NoteDeps {
+		noteLabel := r.noteLabel()
+		fmt.Fprintf(r.w, "  %-10s %s\n", noteLabel, dep.ModulePath)
+
+		if dep.Reason != "" {
+			fmt.Fprintf(r.w, "            %s\n", dep.Reason)
+		}
+
+		if dep.NewerMajorVersion != "" {
+			fmt.Fprintf(r.w, "            Newer major version available: %s\n", dep.NewerMajorVersion)
+		}
+
+		fmt.Fprintln(r.w)
+	}
 }
 
 func (r *CLIRenderer) renderStdlibNotes(report *Report) {
@@ -246,6 +276,10 @@ func (r *CLIRenderer) renderSummary(report *Report) {
 		fmt.Fprintf(r.w, "  Unmaintained:     none found (%d healthy)\n", healthCounts[health.ClassHealthy])
 	}
 
+	if len(report.NoteDeps) > 0 {
+		fmt.Fprintf(r.w, "  Notes:            %d dependencies with actionable notes\n", len(report.NoteDeps))
+	}
+
 	fmt.Fprintln(r.w)
 
 	fmt.Fprintf(r.w, "  %d dependencies checked in %s\n", report.ScannedDepsCount, report.Duration)
@@ -287,6 +321,14 @@ func (r *CLIRenderer) severityLabel(s vuln.Severity) string {
 	}
 
 	return style.Render(string(s))
+}
+
+func (r *CLIRenderer) noteLabel() string {
+	if r.noColor {
+		return "NOTE"
+	}
+	style := lipgloss.NewStyle().Foreground(lipgloss.Color("39")) // blue
+	return style.Render("NOTE")
 }
 
 func (r *CLIRenderer) classificationLabel(c health.Classification) string {

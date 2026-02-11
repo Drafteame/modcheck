@@ -31,7 +31,11 @@ type Report struct {
 	// UnmaintainedDeps are dependencies classified as ARCHIVED, STALE, or WARNING.
 	UnmaintainedDeps []health.DependencyHealth
 
-	// HealthyDeps are dependencies classified as HEALTHY.
+	// NoteDeps are dependencies classified as HEALTHY but with actionable notes
+	// (e.g., old tag with active repo, newer major version available).
+	NoteDeps []health.DependencyHealth
+
+	// HealthyDeps are dependencies classified as HEALTHY with no notes.
 	HealthyDeps []health.DependencyHealth
 
 	// UnknownDeps are dependencies where health could not be determined.
@@ -59,7 +63,7 @@ func (r *Report) HealthCounts() map[health.Classification]int {
 	for _, d := range r.UnmaintainedDeps {
 		counts[d.Classification]++
 	}
-	counts[health.ClassHealthy] = len(r.HealthyDeps)
+	counts[health.ClassHealthy] = len(r.HealthyDeps) + len(r.NoteDeps)
 	counts[health.ClassUnknown] = len(r.UnknownDeps)
 	return counts
 }

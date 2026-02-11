@@ -66,9 +66,6 @@ type ModuleVersionInfo struct {
 	// CurrentVersion is the version currently in use.
 	CurrentVersion string
 
-	// AllVersions is the complete list of available versions.
-	AllVersions []string
-
 	// OriginURL is the VCS URL from the proxy's Origin field.
 	OriginURL string
 }
@@ -113,6 +110,10 @@ type DependencyHealth struct {
 
 	// Reason explains why the dependency received this classification.
 	Reason string
+
+	// NewerMajorVersion is set when a newer major version of the module exists.
+	// For example, if the module uses /v68 but /v71 is available, this is "v71.0.0".
+	NewerMajorVersion string
 
 	// Repo holds the resolved repository information.
 	Repo *RepoInfo

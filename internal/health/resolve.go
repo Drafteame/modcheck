@@ -82,6 +82,20 @@ func resolveWellKnownHost(modulePath string) *RepoInfo {
 	host := parts[0]
 
 	switch {
+	case host == "golang.org" && len(parts) >= 3 && parts[1] == "x":
+		// golang.org/x/* repos are mirrored at github.com/golang/*
+		repo := parts[2]
+		repo = stripVersionSuffix(repo)
+		if repo != "" {
+			return &RepoInfo{
+				Host:  HostGitHub,
+				URL:   fmt.Sprintf("https://github.com/golang/%s", repo),
+				Owner: "golang",
+				Repo:  repo,
+			}
+		}
+		return nil
+
 	case host == "github.com":
 		owner := parts[1]
 		repo := parts[2]
@@ -123,11 +137,19 @@ func parseRepoURL(rawURL string) *RepoInfo {
 		url = strings.Replace(url, ":", "/", 1)
 	}
 
-	// Also handle go.googlesource.com and other Google mirrors
-	// e.g., "go.googlesource.com/text" -> map to github mirror
+	// Map go.googlesource.com repos to their GitHub mirrors.
+	// All golang.org/x/* repos are mirrored at github.com/golang/*
+	// e.g., "go.googlesource.com/vuln" -> github.com/golang/vuln
 	if strings.HasPrefix(url, "go.googlesource.com/") {
-		// These are Go team repos, not GitHub — classify as unknown host
-		// since we can't query GitHub API for them directly
+		parts := strings.SplitN(url, "/", 2)
+		if len(parts) == 2 && parts[1] != "" {
+			return &RepoInfo{
+				Host:  HostGitHub,
+				URL:   fmt.Sprintf("https://github.com/golang/%s", parts[1]),
+				Owner: "golang",
+				Repo:  parts[1],
+			}
+		}
 		return nil
 	}
 

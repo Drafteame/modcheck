@@ -221,3 +221,199 @@ func TestAnalyzer_ConcurrentDeps(t *testing.T) {
 		t.Errorf("results count = %d, want 20", len(results))
 	}
 }
+
+func TestAnalyzer_TagOldButRepoActive(t *testing.T) {
+	// Tag is 14 months old (would normally be WARNING), but repo was pushed 1 week ago.
+	// Two-factor logic should classify this as HEALTHY with a note.
+	proxyServer := httptest.NewServer(makeProxyHandler("v1.1.4", time.Now().Add(-14*30*24*time.Hour)))
+	defer proxyServer.Close()
+
+	// GitHub mock returns recent push activity
+	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"archived":   false,
+			"pushed_at":  time.Now().Add(-7 * 24 * time.Hour).Format(time.RFC3339),
+			"updated_at": time.Now().Add(-7 * 24 * time.Hour).Format(time.RFC3339),
+		})
+	}))
+	defer ghServer.Close()
+
+	ghClient := health.NewTestGitHubClient(ghServer.URL, ghServer.Client())
+
+	analyzer := health.NewAnalyzer(
+		health.WithAnalyzerConfig(health.DefaultConfig()),
+		health.WithProxyClient(health.NewProxyClient(
+			health.WithProxyBaseURL(proxyServer.URL),
+			health.WithProxyHTTPClient(proxyServer.Client()),
+		)),
+		health.WithGitHub(ghClient),
+	)
+
+	deps := []gomod.Dependency{
+		{Path: "github.com/golang/vuln", Version: "v1.1.3", Direct: true},
+	}
+
+	results, err := analyzer.Analyze(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if results[0].Classification != health.ClassHealthy {
+		t.Errorf("classification = %q, want %q", results[0].Classification, health.ClassHealthy)
+	}
+
+	// Should have a reason explaining the tag age and repo activity
+	if !strings.Contains(results[0].Reason, "repo active") {
+		t.Errorf("reason = %q, want it to contain 'repo active'", results[0].Reason)
+	}
+}
+
+func TestAnalyzer_TagOldRepoAlsoOld(t *testing.T) {
+	// Tag is 14 months old AND repo was pushed 2 years ago.
+	// Should still be WARNING since repo is not active.
+	proxyServer := httptest.NewServer(makeProxyHandler("v1.0.0", time.Now().Add(-14*30*24*time.Hour)))
+	defer proxyServer.Close()
+
+	// GitHub mock returns old push activity
+	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"archived":   false,
+			"pushed_at":  time.Now().Add(-2 * 365 * 24 * time.Hour).Format(time.RFC3339),
+			"updated_at": time.Now().Add(-2 * 365 * 24 * time.Hour).Format(time.RFC3339),
+		})
+	}))
+	defer ghServer.Close()
+
+	ghClient := health.NewTestGitHubClient(ghServer.URL, ghServer.Client())
+
+	analyzer := health.NewAnalyzer(
+		health.WithAnalyzerConfig(health.DefaultConfig()),
+		health.WithProxyClient(health.NewProxyClient(
+			health.WithProxyBaseURL(proxyServer.URL),
+			health.WithProxyHTTPClient(proxyServer.Client()),
+		)),
+		health.WithGitHub(ghClient),
+	)
+
+	deps := []gomod.Dependency{
+		{Path: "github.com/example/inactive", Version: "v1.0.0", Direct: true},
+	}
+
+	results, err := analyzer.Analyze(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if results[0].Classification != health.ClassWarning {
+		t.Errorf("classification = %q, want %q", results[0].Classification, health.ClassWarning)
+	}
+}
+
+func TestAnalyzer_TagStaleRepoActive(t *testing.T) {
+	// Tag is 3 years old (STALE threshold), but repo was pushed 1 week ago.
+	// Two-factor logic should classify this as HEALTHY with a note.
+	proxyServer := httptest.NewServer(makeProxyHandler("v3.0.1", time.Now().Add(-3*365*24*time.Hour)))
+	defer proxyServer.Close()
+
+	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"archived":   false,
+			"pushed_at":  time.Now().Add(-7 * 24 * time.Hour).Format(time.RFC3339),
+			"updated_at": time.Now().Add(-7 * 24 * time.Hour).Format(time.RFC3339),
+		})
+	}))
+	defer ghServer.Close()
+
+	ghClient := health.NewTestGitHubClient(ghServer.URL, ghServer.Client())
+
+	analyzer := health.NewAnalyzer(
+		health.WithAnalyzerConfig(health.DefaultConfig()),
+		health.WithProxyClient(health.NewProxyClient(
+			health.WithProxyBaseURL(proxyServer.URL),
+			health.WithProxyHTTPClient(proxyServer.Client()),
+		)),
+		health.WithGitHub(ghClient),
+	)
+
+	deps := []gomod.Dependency{
+		{Path: "github.com/example/stale-tag-active-repo", Version: "v3.0.0", Direct: true},
+	}
+
+	results, err := analyzer.Analyze(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if results[0].Classification != health.ClassHealthy {
+		t.Errorf("classification = %q, want %q", results[0].Classification, health.ClassHealthy)
+	}
+
+	if !strings.Contains(results[0].Reason, "repo active") {
+		t.Errorf("reason = %q, want it to contain 'repo active'", results[0].Reason)
+	}
+}
+
+func TestAnalyzer_NewerMajorVersion(t *testing.T) {
+	// Module uses /v68, but /v69 and /v70 exist on the proxy.
+	// Should detect v70 as the newer major version.
+	proxyHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/v68/@latest"):
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"Version": "v68.0.0",
+				"Time":    time.Now().Add(-3 * 30 * 24 * time.Hour).Format(time.RFC3339),
+			})
+		case strings.HasSuffix(r.URL.Path, "/v69/@latest"):
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"Version": "v69.2.0",
+				"Time":    time.Now().Add(-2 * 30 * 24 * time.Hour).Format(time.RFC3339),
+			})
+		case strings.HasSuffix(r.URL.Path, "/v70/@latest"):
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"Version": "v70.0.0",
+				"Time":    time.Now().Add(-1 * 30 * 24 * time.Hour).Format(time.RFC3339),
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	analyzer := newTestAnalyzer(t, proxyHandler, health.DefaultConfig())
+
+	deps := []gomod.Dependency{
+		{Path: "github.com/google/go-github/v68", Version: "v68.0.0", Direct: true},
+	}
+
+	results, err := analyzer.Analyze(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if results[0].NewerMajorVersion != "v70.0.0" {
+		t.Errorf("newer major version = %q, want %q", results[0].NewerMajorVersion, "v70.0.0")
+	}
+
+	// Should be HEALTHY since v68.0.0 was released 3 months ago (within threshold)
+	if results[0].Classification != health.ClassHealthy {
+		t.Errorf("classification = %q, want %q", results[0].Classification, health.ClassHealthy)
+	}
+}
+
+func TestAnalyzer_NoMajorVersionSuffix(t *testing.T) {
+	// Module without a /vN suffix should not have NewerMajorVersion set
+	handler := makeProxyHandler("v1.0.0", time.Now().Add(-2*30*24*time.Hour))
+	analyzer := newTestAnalyzer(t, handler, health.DefaultConfig())
+
+	deps := []gomod.Dependency{
+		{Path: "github.com/spf13/cobra", Version: "v1.8.0", Direct: true},
+	}
+
+	results, err := analyzer.Analyze(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if results[0].NewerMajorVersion != "" {
+		t.Errorf("newer major version = %q, want empty", results[0].NewerMajorVersion)
+	}
+}

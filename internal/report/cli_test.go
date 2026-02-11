@@ -288,3 +288,102 @@ func TestReport_HasIssues(t *testing.T) {
 		t.Error("expected HasIssues=false with no issues")
 	}
 }
+
+func TestReport_NotesSection(t *testing.T) {
+	buf := new(bytes.Buffer)
+	renderer := report.NewCLIRenderer(buf, report.WithNoColor(true))
+
+	r := &report.Report{
+		ModulePath:       "github.com/example/test",
+		GoVersion:        "1.25",
+		DirectDepsCount:  3,
+		ScannedDepsCount: 3,
+		Duration:         "1.0s",
+		NoteDeps: []health.DependencyHealth{
+			{
+				ModulePath:     "golang.org/x/vuln",
+				Version:        "v1.1.3",
+				Classification: health.ClassHealthy,
+				Reason:         "Latest tag 13 months old (repo active, last push 7 days ago)",
+			},
+			{
+				ModulePath:        "github.com/google/go-github/v68",
+				Version:           "v68.0.0",
+				Classification:    health.ClassHealthy,
+				NewerMajorVersion: "v71.0.0",
+			},
+		},
+	}
+
+	renderer.Render(r)
+	output := buf.String()
+
+	// Section header should appear
+	if !strings.Contains(output, "NOTES") {
+		t.Error("expected NOTES section header")
+	}
+
+	// Should show repo activity note
+	if !strings.Contains(output, "repo active") {
+		t.Error("expected 'repo active' note for golang.org/x/vuln")
+	}
+
+	// Should show newer major version
+	if !strings.Contains(output, "v71.0.0") {
+		t.Error("expected newer major version v71.0.0")
+	}
+	if !strings.Contains(output, "Newer major version available") {
+		t.Error("expected 'Newer major version available' text")
+	}
+
+	// Notes deps count in summary
+	if !strings.Contains(output, "2 dependencies with actionable notes") {
+		t.Error("expected notes count in summary")
+	}
+
+	// Notes section should NOT trigger HasIssues
+	if r.HasIssues() {
+		t.Error("expected HasIssues=false when only notes exist (no unmaintained or vulns)")
+	}
+}
+
+func TestReport_NotesSection_Empty(t *testing.T) {
+	buf := new(bytes.Buffer)
+	renderer := report.NewCLIRenderer(buf, report.WithNoColor(true))
+
+	r := &report.Report{
+		ModulePath:       "github.com/example/clean",
+		GoVersion:        "1.25",
+		DirectDepsCount:  3,
+		ScannedDepsCount: 3,
+		Duration:         "0.5s",
+		HealthyDeps: []health.DependencyHealth{
+			{ModulePath: "github.com/good/dep", Classification: health.ClassHealthy},
+		},
+	}
+
+	renderer.Render(r)
+	output := buf.String()
+
+	// Should NOT show NOTES section when there are no note deps
+	// Be careful: "STDLIB NOTES" contains "NOTES", so check more specifically
+	if strings.Contains(output, "── NOTES ─") {
+		t.Error("should not show NOTES section when there are no notes")
+	}
+}
+
+func TestReport_NotesDepsCountAsHealthy(t *testing.T) {
+	r := &report.Report{
+		HealthyDeps: []health.DependencyHealth{
+			{ModulePath: "github.com/good/dep1", Classification: health.ClassHealthy},
+		},
+		NoteDeps: []health.DependencyHealth{
+			{ModulePath: "golang.org/x/vuln", Classification: health.ClassHealthy, Reason: "some note"},
+		},
+	}
+
+	counts := r.HealthCounts()
+	if counts[health.ClassHealthy] != 2 {
+		t.Errorf("healthy count = %d, want 2 (1 healthy + 1 note dep)", counts[health.ClassHealthy])
+	}
+}

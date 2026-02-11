@@ -157,23 +157,50 @@ Resolving a Go module path (e.g., `gorm.io/gorm`) to a repository URL (e.g., `ht
 
 ## Health classification decision tree
 
+The classifier uses a **two-factor** approach: tag age is the primary signal, but
+recent repository activity (pushes/commits) can override a STALE/WARNING classification
+when the project is actively maintained despite infrequent releases.
+
 ```
 Is the repository archived (GitHub/GitLab)?
 ├── YES → ARCHIVED
 └── NO
     │
-    Has there been a new release within the stale threshold (default: 2 years)?
-    ├── NO → STALE
+    Is the latest tag older than the warning threshold (default: 1 year)?
+    ├── NO → HEALTHY
     └── YES
         │
-        Has there been a new release within the warning threshold (default: 1 year)?
-        ├── NO → WARNING
-        └── YES → HEALTHY
+        Has the repo been pushed to within the warning threshold?
+        ├── YES → HEALTHY (with note: "latest tag X old, repo active")
+        └── NO
+            │
+            Is the latest tag older than the stale threshold (default: 2 years)?
+            ├── YES → STALE
+            └── NO → WARNING
 
-If no data is available → UNKNOWN
+If no tag data is available, fall back to repo push date.
+If no data is available at all → UNKNOWN
 ```
 
 Thresholds are configurable via `--stale-threshold` flag or `.modcheck.yml`.
+
+## Major version upgrade detection
+
+For modules using Go major version suffixes (`/v2`, `/v68`, etc.), the `/@latest`
+endpoint is scoped to that specific major version. To detect newer major versions,
+the analyzer probes forward up to 5 versions on the Go module proxy:
+
+```
+Module uses /v68  →  probe /v69/@latest  →  found v69.2.0
+                     probe /v70/@latest  →  found v70.0.0
+                     probe /v71/@latest  →  found v71.0.0
+                     probe /v72/@latest  →  404 (stop)
+                     →  report: "Newer major version available: v71.0.0"
+```
+
+- Probes run sequentially (stop on first 404) against `proxy.golang.org` which has no rate limit.
+- Only modules with `/vN` suffixes (N >= 2) are probed.
+- The newer version is shown in a NOTES section in the report output.
 
 ## Concurrency model
 
@@ -185,9 +212,10 @@ main goroutine
     │
     └── goroutine: health analysis
             └── goroutine pool (semaphore=10): analyze each dependency
-                    ├── proxy query (serial per dep)
+                    ├── proxy /@latest query (serial per dep)
                     ├── resolve repo URL (serial per dep)
-                    └── GitHub/GitLab API call (serial per dep)
+                    ├── GitHub/GitLab API call (serial per dep)
+                    └── major version probing (serial, up to 5 proxy requests)
 ```
 
 - Vulnerability scan and health analysis start concurrently from `main.go`.

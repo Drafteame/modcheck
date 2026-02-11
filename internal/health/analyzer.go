@@ -3,11 +3,18 @@ package health
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Drafteame/vulnerability-check-go/internal/cache"
 	"github.com/Drafteame/vulnerability-check-go/internal/gomod"
+)
+
+const (
+	// maxMajorVersionProbes is the maximum number of major versions to probe forward.
+	maxMajorVersionProbes = 5
 )
 
 // AnalyzerConfig holds configuration for the health analyzer.
@@ -214,13 +221,23 @@ func (a *Analyzer) analyzeDep(ctx context.Context, dep gomod.Dependency) (Depend
 		}
 	}
 
-	// Step 4: Classify
+	// Step 4: Probe for newer major versions
+	if basePath, major, ok := extractMajorVersion(dep.Path); ok {
+		if newerVersion := a.probeNewerMajorVersion(ctx, basePath, major); newerVersion != "" {
+			h.NewerMajorVersion = newerVersion
+		}
+	}
+
+	// Step 5: Classify
 	h.Classification, h.Reason = a.classify(h)
 
 	return h, nil
 }
 
 // classify determines the health classification based on all available signals.
+// It uses a two-factor approach: tag age is the primary signal, but recent
+// repository activity (pushes/commits) can upgrade a STALE/WARNING to HEALTHY
+// when the project is actively maintained despite infrequent releases.
 func (a *Analyzer) classify(h DependencyHealth) (Classification, string) {
 	now := time.Now()
 
@@ -229,30 +246,40 @@ func (a *Analyzer) classify(h DependencyHealth) (Classification, string) {
 		return ClassArchived, "Repository is archived on " + string(h.Repo.Host)
 	}
 
-	// Check release staleness
+	// Check release staleness with repo activity override.
+	// Use the smaller of WarningThreshold and StaleThreshold as the entry gate,
+	// since users may configure StaleThreshold < WarningThreshold.
 	if h.VersionInfo != nil && !h.VersionInfo.LatestTime.IsZero() {
-		age := now.Sub(h.VersionInfo.LatestTime)
-
-		if age > a.config.StaleThreshold {
-			reason := fmt.Sprintf("No releases in %s", formatDuration(age))
-
-			// Add repo activity info if available
-			if h.RepoHealth != nil && h.RepoHealth.Available && !h.RepoHealth.LastPush.IsZero() {
-				pushAge := now.Sub(h.RepoHealth.LastPush)
-				reason += fmt.Sprintf(" | Last push: %s ago", formatDuration(pushAge))
-			}
-
-			return ClassStale, reason
+		tagAge := now.Sub(h.VersionInfo.LatestTime)
+		minThreshold := a.config.WarningThreshold
+		if a.config.StaleThreshold < minThreshold {
+			minThreshold = a.config.StaleThreshold
 		}
 
-		if age > a.config.WarningThreshold {
-			reason := fmt.Sprintf("No releases in %s", formatDuration(age))
+		if tagAge > minThreshold {
+			// Two-factor check: if repo has recent pushes, the project is
+			// actively maintained even if tags are old (common for golang.org/x/* repos)
+			if isRepoActiveFor(h, a.config.WarningThreshold) {
+				pushAge := now.Sub(h.RepoHealth.LastPush)
+				reason := fmt.Sprintf("Latest tag %s old (repo active, last push %s ago)",
+					formatDuration(tagAge), formatDuration(pushAge))
+				return ClassHealthy, reason
+			}
 
-			// Add open issues info if available
+			// No repo activity data or repo is also inactive — classify by tag age
+			if tagAge > a.config.StaleThreshold {
+				reason := fmt.Sprintf("No releases in %s", formatDuration(tagAge))
+				if h.RepoHealth != nil && h.RepoHealth.Available && !h.RepoHealth.LastPush.IsZero() {
+					pushAge := now.Sub(h.RepoHealth.LastPush)
+					reason += fmt.Sprintf(" | Last push: %s ago", formatDuration(pushAge))
+				}
+				return ClassStale, reason
+			}
+
+			reason := fmt.Sprintf("No releases in %s", formatDuration(tagAge))
 			if h.RepoHealth != nil && h.RepoHealth.Available && h.RepoHealth.OpenIssues > 50 {
 				reason += fmt.Sprintf(" | %d open issues", h.RepoHealth.OpenIssues)
 			}
-
 			return ClassWarning, reason
 		}
 	}
@@ -278,6 +305,15 @@ func (a *Analyzer) classify(h DependencyHealth) (Classification, string) {
 	return ClassHealthy, ""
 }
 
+// isRepoActiveFor checks whether the repo has recent push activity.
+func isRepoActiveFor(h DependencyHealth, warningThreshold time.Duration) bool {
+	if h.RepoHealth == nil || !h.RepoHealth.Available || h.RepoHealth.LastPush.IsZero() {
+		return false
+	}
+	pushAge := time.Since(h.RepoHealth.LastPush)
+	return pushAge <= warningThreshold
+}
+
 // formatDuration formats a duration into a human-readable string.
 func formatDuration(d time.Duration) string {
 	days := int(d.Hours() / 24)
@@ -297,4 +333,53 @@ func formatDuration(d time.Duration) string {
 		return fmt.Sprintf("%d years", years)
 	}
 	return fmt.Sprintf("%d years, %d months", years, remainingMonths)
+}
+
+// extractMajorVersion extracts the base module path and major version number
+// from a module path with a major version suffix.
+// For example: "github.com/google/go-github/v68" -> ("github.com/google/go-github", 68, true)
+// For paths without a version suffix: "github.com/spf13/cobra" -> ("", 0, false)
+func extractMajorVersion(modulePath string) (basePath string, major int, ok bool) {
+	lastSlash := strings.LastIndex(modulePath, "/")
+	if lastSlash < 0 {
+		return "", 0, false
+	}
+
+	suffix := modulePath[lastSlash+1:]
+	if len(suffix) < 2 || suffix[0] != 'v' {
+		return "", 0, false
+	}
+
+	n, err := strconv.Atoi(suffix[1:])
+	if err != nil || n < 2 {
+		return "", 0, false
+	}
+
+	return modulePath[:lastSlash], n, true
+}
+
+// buildMajorVersionPath constructs a module path with a major version suffix.
+func buildMajorVersionPath(basePath string, major int) string {
+	return fmt.Sprintf("%s/v%d", basePath, major)
+}
+
+// probeNewerMajorVersion checks the proxy for newer major versions of a module.
+// It probes forward from the current major version up to maxMajorVersionProbes ahead.
+// Returns the latest version string found (e.g., "v71.0.0") or empty if none exists.
+func (a *Analyzer) probeNewerMajorVersion(ctx context.Context, basePath string, currentMajor int) string {
+	var latestVersion string
+
+	for i := 1; i <= maxMajorVersionProbes; i++ {
+		nextMajor := currentMajor + i
+		nextPath := buildMajorVersionPath(basePath, nextMajor)
+
+		version, exists := a.proxy.CheckModuleExists(ctx, nextPath)
+		if !exists {
+			break
+		}
+
+		latestVersion = version
+	}
+
+	return latestVersion
 }

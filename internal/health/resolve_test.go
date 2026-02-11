@@ -158,6 +158,50 @@ func TestResolve_VanityURL(t *testing.T) {
 	}
 }
 
+func TestResolve_GolangOrgX(t *testing.T) {
+	resolver := health.NewResolver()
+
+	// golang.org/x/* modules should resolve to github.com/golang/*
+	info, err := resolver.Resolve(context.Background(), "golang.org/x/vuln", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if info.Host != health.HostGitHub {
+		t.Errorf("host = %q, want %q", info.Host, health.HostGitHub)
+	}
+	if info.Owner != "golang" {
+		t.Errorf("owner = %q, want %q", info.Owner, "golang")
+	}
+	if info.Repo != "vuln" {
+		t.Errorf("repo = %q, want %q", info.Repo, "vuln")
+	}
+	if info.URL != "https://github.com/golang/vuln" {
+		t.Errorf("url = %q, want %q", info.URL, "https://github.com/golang/vuln")
+	}
+}
+
+func TestResolve_GolangOrgXWithOrigin(t *testing.T) {
+	resolver := health.NewResolver()
+
+	// When proxy provides go.googlesource.com origin, should map to GitHub mirror
+	info, err := resolver.Resolve(context.Background(), "golang.org/x/text",
+		"https://go.googlesource.com/text")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if info.Host != health.HostGitHub {
+		t.Errorf("host = %q, want %q", info.Host, health.HostGitHub)
+	}
+	if info.Owner != "golang" {
+		t.Errorf("owner = %q, want %q", info.Owner, "golang")
+	}
+	if info.Repo != "text" {
+		t.Errorf("repo = %q, want %q", info.Repo, "text")
+	}
+}
+
 func TestResolve_UnknownHost(t *testing.T) {
 	resolver := health.NewResolver()
 

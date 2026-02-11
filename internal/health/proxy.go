@@ -123,6 +123,37 @@ func (p *ProxyClient) getLatestInfo(ctx context.Context, escapedPath string) (*p
 	return &info, nil
 }
 
+// CheckModuleExists checks whether a module path exists on the proxy.
+// It hits /@latest and returns the version string if the module exists,
+// or empty string and false if it doesn't (404 or error).
+// This is used to probe for newer major versions (e.g., /v69, /v70, /v71).
+func (p *ProxyClient) CheckModuleExists(ctx context.Context, modulePath string) (string, bool) {
+	escaped := escapeModulePath(modulePath)
+	url := fmt.Sprintf("%s/%s/@latest", p.baseURL, escaped)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", false
+	}
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", false
+	}
+
+	var info proxyVersionInfo
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return "", false
+	}
+
+	return info.Version, true
+}
+
 // escapeModulePath escapes a module path for use in proxy URLs.
 // Uppercase letters are replaced with '!' followed by the lowercase letter.
 // e.g., "github.com/Azure/go-autorest" -> "github.com/!azure/go-autorest"
