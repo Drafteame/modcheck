@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -39,7 +40,7 @@ func DefaultConfig() Config {
 func LoadFromFile(path string) (Config, error) {
 	cfg := DefaultConfig()
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // path is a user-provided config file path
 	if err != nil {
 		if os.IsNotExist(err) {
 			return cfg, nil
@@ -88,7 +89,7 @@ var durationRegex = regexp.MustCompile(`^(?:(\d+)y)?(?:(\d+)m)?(?:(\d+)d)?$`)
 // Supports: "2y" (2 years), "6m" (6 months), "2y3m" (2 years 3 months), "30d" (30 days).
 func parseDurationString(s string) (time.Duration, error) {
 	if s == "" {
-		return 0, fmt.Errorf("empty duration string")
+		return 0, errors.New("empty duration string")
 	}
 
 	matches := durationRegex.FindStringSubmatch(s)

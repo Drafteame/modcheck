@@ -18,7 +18,7 @@ func Parse(path string) (*ModuleInfo, error) {
 		return nil, err
 	}
 
-	data, err := os.ReadFile(gomodPath)
+	data, err := os.ReadFile(gomodPath) //nolint:gosec // gomodPath is resolved from user-provided CLI arg
 	if err != nil {
 		return nil, fmt.Errorf("reading go.mod: %w", err)
 	}

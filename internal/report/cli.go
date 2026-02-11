@@ -47,6 +47,16 @@ func NewCLIRenderer(w io.Writer, opts ...CLIRendererOption) *CLIRenderer {
 	return r
 }
 
+// writef writes formatted output to the renderer's writer.
+func (r *CLIRenderer) writef(format string, args ...interface{}) {
+	_, _ = fmt.Fprintf(r.w, format, args...)
+}
+
+// writeln writes a line to the renderer's writer.
+func (r *CLIRenderer) writeln(args ...interface{}) {
+	_, _ = fmt.Fprintln(r.w, args...)
+}
+
 // Render outputs the report to the writer.
 func (r *CLIRenderer) Render(report *Report) {
 	r.renderHeader(report)
@@ -65,16 +75,16 @@ func (r *CLIRenderer) Render(report *Report) {
 func (r *CLIRenderer) renderHeader(report *Report) {
 	titleStyle := r.style().Bold(true)
 
-	fmt.Fprintln(r.w)
-	fmt.Fprintln(r.w, titleStyle.Render("  modcheck — dependency health & vulnerability report"))
-	fmt.Fprintln(r.w)
-	fmt.Fprintf(r.w, "  Module: %s\n", report.ModulePath)
-	fmt.Fprintf(r.w, "  Go: %s | Direct: %d | Indirect: %d\n",
+	r.writeln()
+	r.writeln(titleStyle.Render("  modcheck — dependency health & vulnerability report"))
+	r.writeln()
+	r.writef("  Module: %s\n", report.ModulePath)
+	r.writef("  Go: %s | Direct: %d | Indirect: %d\n",
 		report.GoVersion,
 		report.DirectDepsCount,
 		report.IndirectDepsCount,
 	)
-	fmt.Fprintln(r.w)
+	r.writeln()
 }
 
 func (r *CLIRenderer) renderVulnerabilities(report *Report) {
@@ -90,8 +100,8 @@ func (r *CLIRenderer) renderVulnerabilities(report *Report) {
 	})
 
 	sectionStyle := r.style().Bold(true)
-	fmt.Fprintln(r.w, sectionStyle.Render("  ── VULNERABILITIES ──────────────────────────────────────────"))
-	fmt.Fprintln(r.w)
+	r.writeln(sectionStyle.Render("  ── VULNERABILITIES ──────────────────────────────────────────"))
+	r.writeln()
 
 	for _, v := range vulns {
 		r.renderVuln(v)
@@ -115,14 +125,14 @@ func (r *CLIRenderer) renderVuln(v vuln.Vulnerability) {
 		moduleDisplay += " " + v.InstalledVersion
 	}
 
-	fmt.Fprintf(r.w, "  %-10s %s %s\n", sevLabel, moduleDisplay, displayID)
+	r.writef("  %-10s %s %s\n", sevLabel, moduleDisplay, displayID)
 	if v.Summary != "" {
-		fmt.Fprintf(r.w, "            %s\n", v.Summary)
+		r.writef("            %s\n", v.Summary)
 	}
 	if v.FixedVersion != "" {
-		fmt.Fprintf(r.w, "            Fixed in: %s\n", v.FixedVersion)
+		r.writef("            Fixed in: %s\n", v.FixedVersion)
 	}
-	fmt.Fprintln(r.w)
+	r.writeln()
 }
 
 func (r *CLIRenderer) renderUnmaintained(report *Report) {
@@ -138,8 +148,8 @@ func (r *CLIRenderer) renderUnmaintained(report *Report) {
 	})
 
 	sectionStyle := r.style().Bold(true)
-	fmt.Fprintln(r.w, sectionStyle.Render("  ── UNMAINTAINED DEPENDENCIES ────────────────────────────────"))
-	fmt.Fprintln(r.w)
+	r.writeln(sectionStyle.Render("  ── UNMAINTAINED DEPENDENCIES ────────────────────────────────"))
+	r.writeln()
 
 	for _, dep := range deps {
 		r.renderUnmaintainedDep(dep)
@@ -149,23 +159,23 @@ func (r *CLIRenderer) renderUnmaintained(report *Report) {
 func (r *CLIRenderer) renderUnmaintainedDep(dep health.DependencyHealth) {
 	classLabel := r.classificationLabel(dep.Classification)
 
-	fmt.Fprintf(r.w, "  %-10s %s\n", classLabel, dep.ModulePath)
+	r.writef("  %-10s %s\n", classLabel, dep.ModulePath)
 	if dep.Reason != "" {
-		fmt.Fprintf(r.w, "            %s\n", dep.Reason)
+		r.writef("            %s\n", dep.Reason)
 	}
 
 	// Show additional context
 	if dep.VersionInfo != nil {
 		if dep.VersionInfo.LatestVersion != "" && dep.VersionInfo.LatestVersion != dep.Version {
-			fmt.Fprintf(r.w, "            Using: %s | Latest: %s\n", dep.Version, dep.VersionInfo.LatestVersion)
+			r.writef("            Using: %s | Latest: %s\n", dep.Version, dep.VersionInfo.LatestVersion)
 		}
 	}
 
 	if dep.NewerMajorVersion != "" {
-		fmt.Fprintf(r.w, "            Newer major version available: %s\n", dep.NewerMajorVersion)
+		r.writef("            Newer major version available: %s\n", dep.NewerMajorVersion)
 	}
 
-	fmt.Fprintln(r.w)
+	r.writeln()
 }
 
 func (r *CLIRenderer) renderNotes(report *Report) {
@@ -174,22 +184,22 @@ func (r *CLIRenderer) renderNotes(report *Report) {
 	}
 
 	sectionStyle := r.style().Bold(true)
-	fmt.Fprintln(r.w, sectionStyle.Render("  ── NOTES ────────────────────────────────────────────────────"))
-	fmt.Fprintln(r.w)
+	r.writeln(sectionStyle.Render("  ── NOTES ────────────────────────────────────────────────────"))
+	r.writeln()
 
 	for _, dep := range report.NoteDeps {
 		noteLabel := r.noteLabel()
-		fmt.Fprintf(r.w, "  %-10s %s\n", noteLabel, dep.ModulePath)
+		r.writef("  %-10s %s\n", noteLabel, dep.ModulePath)
 
 		if dep.Reason != "" {
-			fmt.Fprintf(r.w, "            %s\n", dep.Reason)
+			r.writef("            %s\n", dep.Reason)
 		}
 
 		if dep.NewerMajorVersion != "" {
-			fmt.Fprintf(r.w, "            Newer major version available: %s\n", dep.NewerMajorVersion)
+			r.writef("            Newer major version available: %s\n", dep.NewerMajorVersion)
 		}
 
-		fmt.Fprintln(r.w)
+		r.writeln()
 	}
 }
 
@@ -199,11 +209,11 @@ func (r *CLIRenderer) renderStdlibNotes(report *Report) {
 	}
 
 	sectionStyle := r.style().Bold(true)
-	fmt.Fprintln(r.w, sectionStyle.Render("  ── STDLIB NOTES ─────────────────────────────────────────────"))
-	fmt.Fprintln(r.w)
-	fmt.Fprintln(r.w, "  Note: The following affect the Go standard library. Upgrade")
-	fmt.Fprintln(r.w, "  your Go toolchain to resolve these.")
-	fmt.Fprintln(r.w)
+	r.writeln(sectionStyle.Render("  ── STDLIB NOTES ─────────────────────────────────────────────"))
+	r.writeln()
+	r.writeln("  Note: The following affect the Go standard library. Upgrade")
+	r.writeln("  your Go toolchain to resolve these.")
+	r.writeln()
 
 	for _, v := range report.StdlibVulns {
 		r.renderVuln(v)
@@ -216,19 +226,19 @@ func (r *CLIRenderer) renderHealthy(report *Report) {
 	}
 
 	sectionStyle := r.style().Bold(true)
-	fmt.Fprintf(r.w, "%s\n", sectionStyle.Render("  ── HEALTHY DEPENDENCIES ─────────────────────────────────────"))
-	fmt.Fprintln(r.w)
+	r.writeln(sectionStyle.Render("  ── HEALTHY DEPENDENCIES ─────────────────────────────────────"))
+	r.writeln()
 
 	for _, dep := range report.HealthyDeps {
-		fmt.Fprintf(r.w, "  OK        %s %s\n", dep.ModulePath, dep.Version)
+		r.writef("  OK        %s %s\n", dep.ModulePath, dep.Version)
 	}
-	fmt.Fprintln(r.w)
+	r.writeln()
 }
 
 func (r *CLIRenderer) renderSummary(report *Report) {
 	sectionStyle := r.style().Bold(true)
-	fmt.Fprintln(r.w, sectionStyle.Render("  ── SUMMARY ──────────────────────────────────────────────────"))
-	fmt.Fprintln(r.w)
+	r.writeln(sectionStyle.Render("  ── SUMMARY ──────────────────────────────────────────────────"))
+	r.writeln()
 
 	// Vulnerability counts
 	vulnCounts := report.VulnCounts()
@@ -251,10 +261,10 @@ func (r *CLIRenderer) renderSummary(report *Report) {
 		}
 
 		if len(parts) > 0 {
-			fmt.Fprintf(r.w, "  Vulnerabilities:  %s\n", strings.Join(parts, ", "))
+			r.writef("  Vulnerabilities:  %s\n", strings.Join(parts, ", "))
 		}
 	} else {
-		fmt.Fprintln(r.w, "  Vulnerabilities:  none found")
+		r.writeln("  Vulnerabilities:  none found")
 	}
 
 	// Health counts
@@ -271,25 +281,25 @@ func (r *CLIRenderer) renderSummary(report *Report) {
 			parts = append(parts, fmt.Sprintf("%d warnings", c))
 		}
 		parts = append(parts, fmt.Sprintf("%d healthy", healthCounts[health.ClassHealthy]))
-		fmt.Fprintf(r.w, "  Unmaintained:     %s\n", strings.Join(parts, ", "))
+		r.writef("  Unmaintained:     %s\n", strings.Join(parts, ", "))
 	} else {
-		fmt.Fprintf(r.w, "  Unmaintained:     none found (%d healthy)\n", healthCounts[health.ClassHealthy])
+		r.writef("  Unmaintained:     none found (%d healthy)\n", healthCounts[health.ClassHealthy])
 	}
 
 	if len(report.NoteDeps) > 0 {
-		fmt.Fprintf(r.w, "  Notes:            %d dependencies with actionable notes\n", len(report.NoteDeps))
+		r.writef("  Notes:            %d dependencies with actionable notes\n", len(report.NoteDeps))
 	}
 
-	fmt.Fprintln(r.w)
+	r.writeln()
 
-	fmt.Fprintf(r.w, "  %d dependencies checked in %s\n", report.ScannedDepsCount, report.Duration)
+	r.writef("  %d dependencies checked in %s\n", report.ScannedDepsCount, report.Duration)
 
 	if !report.HasIssues() {
-		fmt.Fprintln(r.w)
-		fmt.Fprintln(r.w, "  All dependencies look good!")
+		r.writeln()
+		r.writeln("  All dependencies look good!")
 	}
 
-	fmt.Fprintln(r.w)
+	r.writeln()
 }
 
 // --- Style helpers ---

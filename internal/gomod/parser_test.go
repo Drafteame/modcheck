@@ -133,7 +133,7 @@ go 1.25
 
 require github.com/pkg/errors v0.9.1
 `)
-	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), gomodContent, 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), gomodContent, 0600); err != nil {
 		t.Fatalf("failed to write test go.mod: %v", err)
 	}
 

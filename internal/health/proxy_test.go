@@ -30,7 +30,7 @@ func TestProxy_EscapeModulePath(t *testing.T) {
 				requestedURL = r.URL.Path
 				expectedLatest := fmt.Sprintf("/%s/@latest", tt.wantURLPart)
 				if requestedURL == expectedLatest {
-					fmt.Fprintf(w, `{"Version":"v1.0.0","Time":"2024-01-01T00:00:00Z"}`)
+					_, _ = fmt.Fprintf(w, `{"Version":"v1.0.0","Time":"2024-01-01T00:00:00Z"}`)
 					return
 				}
 				http.NotFound(w, r)
@@ -58,7 +58,7 @@ func TestProxy_EscapeModulePath(t *testing.T) {
 func TestProxy_LatestEndpoint(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/github.com/foo/bar/@latest" {
-			fmt.Fprintf(w, `{
+			_, _ = fmt.Fprintf(w, `{
 				"Version": "v1.2.0",
 				"Time": "2024-06-15T10:30:00Z",
 				"Origin": {
@@ -105,7 +105,7 @@ func TestProxy_LatestEndpointNoOrigin(t *testing.T) {
 	// Some modules may not have an Origin field
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/golang.org/x/text/@latest" {
-			fmt.Fprintf(w, `{"Version":"v0.14.0","Time":"2024-03-01T00:00:00Z"}`)
+			_, _ = fmt.Fprintf(w, `{"Version":"v0.14.0","Time":"2024-03-01T00:00:00Z"}`)
 			return
 		}
 		http.NotFound(w, r)
@@ -153,9 +153,9 @@ func TestProxy_CheckModuleExists(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/github.com/google/go-github/v71/@latest":
-			fmt.Fprintf(w, `{"Version":"v71.0.0","Time":"2025-04-07T00:00:00Z"}`)
+			_, _ = fmt.Fprintf(w, `{"Version":"v71.0.0","Time":"2025-04-07T00:00:00Z"}`)
 		case "/github.com/google/go-github/v70/@latest":
-			fmt.Fprintf(w, `{"Version":"v70.0.0","Time":"2025-03-17T00:00:00Z"}`)
+			_, _ = fmt.Fprintf(w, `{"Version":"v70.0.0","Time":"2025-03-17T00:00:00Z"}`)
 		default:
 			http.NotFound(w, r)
 		}

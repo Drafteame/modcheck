@@ -109,7 +109,7 @@ func (p *ProxyClient) getLatestInfo(ctx context.Context, escapedPath string) (*p
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("proxy returned status %d for %s", resp.StatusCode, url)
@@ -140,7 +140,7 @@ func (p *ProxyClient) CheckModuleExists(ctx context.Context, modulePath string) 
 	if err != nil {
 		return "", false
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return "", false

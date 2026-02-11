@@ -85,6 +85,6 @@ func (g *GitHubClient) GetRepoHealth(ctx context.Context, owner, repo string) (*
 
 // NewTestGitHubClient creates a GitHubClient pointing at a custom base URL (for testing).
 func NewTestGitHubClient(baseURL string, httpClient *http.Client) *GitHubClient {
-	c, _ := github.NewEnterpriseClient(baseURL, baseURL, httpClient)
+	c, _ := github.NewClient(httpClient).WithEnterpriseURLs(baseURL, baseURL)
 	return &GitHubClient{client: c}
 }

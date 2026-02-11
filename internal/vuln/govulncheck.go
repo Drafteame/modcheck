@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Drafteame/modcheck/internal/gomod"
 	"golang.org/x/vuln/scan"
+
+	"github.com/Drafteame/modcheck/internal/gomod"
 )
 
 // GovulncheckScanner wraps govulncheck for call-graph-aware vulnerability analysis.
@@ -159,59 +160,57 @@ func parseGovulncheckOutput(data []byte, deps []gomod.Dependency) ([]Vulnerabili
 		}
 		seen[osvID] = true
 
-		osv := osvMap[osvID]
-
-		v := Vulnerability{
-			ID:     osvID,
-			Source: "govulncheck",
-		}
-
-		if osv != nil {
-			v.Summary = osv.Summary
-			v.Aliases = osv.Aliases
-
-			// Extract affected module and fixed version
-			if len(osv.Affected) > 0 {
-				v.AffectedModule = osv.Affected[0].Package.Name
-				v.AffectedPackage = osv.Affected[0].Package.Name
-			}
-		}
-
-		// Extract version info from trace
-		if len(finding.Trace) > 0 {
-			trace := finding.Trace[0]
-			if trace.Module != "" {
-				v.AffectedModule = trace.Module
-			}
-			if trace.Version != "" {
-				v.InstalledVersion = trace.Version
-			}
-			if trace.Package != "" {
-				v.AffectedPackage = trace.Package
-			}
-		}
-
-		if finding.FixedVersion != "" {
-			v.FixedVersion = finding.FixedVersion
-		}
-
-		// Check if stdlib
-		v.IsStdlib = gomod.IsStdlib(v.AffectedModule)
-
-		// govulncheck doesn't provide CVSS scores directly
-		v.Severity = SeverityUnknown
-
-		// Try to get installed version from our dep map if not in trace
-		if v.InstalledVersion == "" {
-			if dep, ok := depMap[v.AffectedModule]; ok {
-				v.InstalledVersion = dep.Version
-			}
-		}
-
+		v := buildVulnFromFinding(osvID, finding, osvMap[osvID], depMap)
 		vulns = append(vulns, v)
 	}
 
 	return vulns, nil
+}
+
+// buildVulnFromFinding constructs a Vulnerability from a govulncheck finding and optional OSV data.
+func buildVulnFromFinding(osvID string, finding *govulncheckFinding, osv *govulncheckOSV, depMap map[string]gomod.Dependency) Vulnerability {
+	v := Vulnerability{
+		ID:     osvID,
+		Source: "govulncheck",
+	}
+
+	if osv != nil {
+		v.Summary = osv.Summary
+		v.Aliases = osv.Aliases
+
+		if len(osv.Affected) > 0 {
+			v.AffectedModule = osv.Affected[0].Package.Name
+			v.AffectedPackage = osv.Affected[0].Package.Name
+		}
+	}
+
+	if len(finding.Trace) > 0 {
+		trace := finding.Trace[0]
+		if trace.Module != "" {
+			v.AffectedModule = trace.Module
+		}
+		if trace.Version != "" {
+			v.InstalledVersion = trace.Version
+		}
+		if trace.Package != "" {
+			v.AffectedPackage = trace.Package
+		}
+	}
+
+	if finding.FixedVersion != "" {
+		v.FixedVersion = finding.FixedVersion
+	}
+
+	v.IsStdlib = gomod.IsStdlib(v.AffectedModule)
+	v.Severity = SeverityUnknown
+
+	if v.InstalledVersion == "" {
+		if dep, ok := depMap[v.AffectedModule]; ok {
+			v.InstalledVersion = dep.Version
+		}
+	}
+
+	return v
 }
 
 // MergeResults combines results from multiple scanners, deduplicating by vulnerability ID.

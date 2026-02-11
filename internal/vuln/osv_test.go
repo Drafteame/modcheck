@@ -25,7 +25,7 @@ func TestOSV_BuildBatchRequest_Structure(t *testing.T) {
 				t.Fatalf("failed to decode request body: %v", err)
 			}
 			// Return empty results
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{{}, {}, {}},
 			})
 			return
@@ -85,7 +85,7 @@ func TestOSV_ParseBatchResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/querybatch":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{
 						"vulns": []map[string]interface{}{
@@ -98,7 +98,7 @@ func TestOSV_ParseBatchResponse(t *testing.T) {
 				},
 			})
 		case "/v1/vulns/GO-2024-0001":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"id":      "GO-2024-0001",
 				"summary": "Test vulnerability",
 				"aliases": []string{"CVE-2024-9999"},
@@ -161,7 +161,7 @@ func TestOSV_ParseVulnDetail(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/querybatch":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{
 						"vulns": []map[string]interface{}{
@@ -171,7 +171,7 @@ func TestOSV_ParseVulnDetail(t *testing.T) {
 				},
 			})
 		case "/v1/vulns/GO-2024-0002":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"id":      "GO-2024-0002",
 				"summary": "Improper certificate validation",
 				"details": "Detailed description of the vulnerability",
@@ -260,7 +260,7 @@ func TestOSV_ClassifyStdlib(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/querybatch":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{
 						"vulns": []map[string]interface{}{
@@ -270,7 +270,7 @@ func TestOSV_ClassifyStdlib(t *testing.T) {
 				},
 			})
 		case "/v1/vulns/GO-2024-0003":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"id":      "GO-2024-0003",
 				"summary": "stdlib vuln",
 				"affected": []map[string]interface{}{
@@ -324,7 +324,7 @@ func TestOSV_ClassifyThirdParty(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/querybatch":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{
 						"vulns": []map[string]interface{}{
@@ -334,7 +334,7 @@ func TestOSV_ClassifyThirdParty(t *testing.T) {
 				},
 			})
 		case "/v1/vulns/GHSA-test-1234":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"id":      "GHSA-test-1234",
 				"summary": "third party vuln",
 				"affected": []map[string]interface{}{
@@ -382,7 +382,7 @@ func TestOSV_EmptyResponse(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/querybatch" {
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{"vulns": []map[string]interface{}{}},
 				},
@@ -439,7 +439,7 @@ func TestOSV_DeduplicateVulns(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/querybatch":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{
 						"vulns": []map[string]interface{}{
@@ -454,7 +454,7 @@ func TestOSV_DeduplicateVulns(t *testing.T) {
 				},
 			})
 		case "/v1/vulns/GO-2024-SAME":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"id":      "GO-2024-SAME",
 				"summary": "Shared vulnerability",
 				"affected": []map[string]interface{}{
@@ -498,7 +498,7 @@ func TestOSV_CVSSVectorParsing(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/querybatch":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{
 						"vulns": []map[string]interface{}{
@@ -508,7 +508,7 @@ func TestOSV_CVSSVectorParsing(t *testing.T) {
 				},
 			})
 		case "/v1/vulns/GO-2024-0100":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"id":      "GO-2024-0100",
 				"summary": "Vuln with CVSS vector",
 				"aliases": []string{"CVE-2024-5555"},
@@ -566,7 +566,7 @@ func TestOSV_NVDFallback(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/querybatch":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{
 						"vulns": []map[string]interface{}{
@@ -577,7 +577,7 @@ func TestOSV_NVDFallback(t *testing.T) {
 			})
 		case "/v1/vulns/GO-2022-0646":
 			// OSV response with NO severity field
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"id":      "GO-2022-0646",
 				"summary": "In-band key negotiation issue",
 				"aliases": []string{"CVE-2020-8911"},
@@ -598,7 +598,7 @@ func TestOSV_NVDFallback(t *testing.T) {
 				http.NotFound(w, r)
 				return
 			}
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"vulnerabilities": []map[string]interface{}{
 					{
 						"cve": map[string]interface{}{
@@ -655,7 +655,7 @@ func TestOSV_NVDFallbackGracefulDegradation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/querybatch":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"results": []map[string]interface{}{
 					{
 						"vulns": []map[string]interface{}{
@@ -665,7 +665,7 @@ func TestOSV_NVDFallbackGracefulDegradation(t *testing.T) {
 				},
 			})
 		case "/v1/vulns/GO-2022-0646":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"id":      "GO-2022-0646",
 				"summary": "In-band key negotiation issue",
 				"aliases": []string{"CVE-2020-8911"},

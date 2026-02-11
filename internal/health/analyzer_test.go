@@ -42,7 +42,7 @@ func makeProxyHandler(latestVersion string, publishTime time.Time) http.Handler 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Handle /@latest requests
 		if strings.HasSuffix(r.URL.Path, "/@latest") {
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"Version": latestVersion,
 				"Time":    publishTime.Format(time.RFC3339),
 			})
@@ -55,7 +55,7 @@ func makeProxyHandler(latestVersion string, publishTime time.Time) http.Handler 
 func TestAnalyzer_Archived(t *testing.T) {
 	// For archived test, we need a GitHub mock that returns archived=true
 	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"archived":   true,
 			"pushed_at":  "2022-01-01T00:00:00Z",
 			"updated_at": "2022-01-01T00:00:00Z",
@@ -230,7 +230,7 @@ func TestAnalyzer_TagOldButRepoActive(t *testing.T) {
 
 	// GitHub mock returns recent push activity
 	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"archived":   false,
 			"pushed_at":  time.Now().Add(-7 * 24 * time.Hour).Format(time.RFC3339),
 			"updated_at": time.Now().Add(-7 * 24 * time.Hour).Format(time.RFC3339),
@@ -276,7 +276,7 @@ func TestAnalyzer_TagOldRepoAlsoOld(t *testing.T) {
 
 	// GitHub mock returns old push activity
 	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"archived":   false,
 			"pushed_at":  time.Now().Add(-2 * 365 * 24 * time.Hour).Format(time.RFC3339),
 			"updated_at": time.Now().Add(-2 * 365 * 24 * time.Hour).Format(time.RFC3339),
@@ -316,7 +316,7 @@ func TestAnalyzer_TagStaleRepoActive(t *testing.T) {
 	defer proxyServer.Close()
 
 	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"archived":   false,
 			"pushed_at":  time.Now().Add(-7 * 24 * time.Hour).Format(time.RFC3339),
 			"updated_at": time.Now().Add(-7 * 24 * time.Hour).Format(time.RFC3339),
@@ -359,17 +359,17 @@ func TestAnalyzer_NewerMajorVersion(t *testing.T) {
 	proxyHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/v68/@latest"):
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"Version": "v68.0.0",
 				"Time":    time.Now().Add(-3 * 30 * 24 * time.Hour).Format(time.RFC3339),
 			})
 		case strings.HasSuffix(r.URL.Path, "/v69/@latest"):
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"Version": "v69.2.0",
 				"Time":    time.Now().Add(-2 * 30 * 24 * time.Hour).Format(time.RFC3339),
 			})
 		case strings.HasSuffix(r.URL.Path, "/v70/@latest"):
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"Version": "v70.0.0",
 				"Time":    time.Now().Add(-1 * 30 * 24 * time.Hour).Format(time.RFC3339),
 			})

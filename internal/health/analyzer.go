@@ -151,16 +151,9 @@ func (a *Analyzer) Analyze(ctx context.Context, deps []gomod.Dependency) ([]Depe
 	}()
 
 	healths := make([]DependencyHealth, len(deps))
-	var errs []string
 
 	for r := range results {
-		if r.err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", deps[r.index].Path, r.err))
-			// Still set what we can
-			healths[r.index] = r.health
-		} else {
-			healths[r.index] = r.health
-		}
+		healths[r.index] = r.health
 	}
 
 	return healths, nil
@@ -292,7 +285,7 @@ func (a *Analyzer) classifyByTagAge(h DependencyHealth, now time.Time) (Classifi
 
 	// Stale vs Warning based on tag age
 	if tagAge > a.config.StaleThreshold {
-		reason := fmt.Sprintf("No releases in %s", formatDuration(tagAge))
+		reason := "No releases in " + formatDuration(tagAge)
 		if h.RepoHealth != nil && h.RepoHealth.Available && !h.RepoHealth.LastPush.IsZero() {
 			pushAge := now.Sub(h.RepoHealth.LastPush)
 			reason += fmt.Sprintf(" | Last push: %s ago", formatDuration(pushAge))
@@ -300,7 +293,7 @@ func (a *Analyzer) classifyByTagAge(h DependencyHealth, now time.Time) (Classifi
 		return ClassStale, reason, true
 	}
 
-	reason := fmt.Sprintf("No releases in %s", formatDuration(tagAge))
+	reason := "No releases in " + formatDuration(tagAge)
 	if h.RepoHealth != nil && h.RepoHealth.Available && h.RepoHealth.OpenIssues > 50 {
 		reason += fmt.Sprintf(" | %d open issues", h.RepoHealth.OpenIssues)
 	}
@@ -318,7 +311,7 @@ func (a *Analyzer) classifyByPushDate(h DependencyHealth, now time.Time) (Classi
 
 	pushAge := now.Sub(h.RepoHealth.LastPush)
 	if pushAge > a.config.StaleThreshold {
-		return ClassStale, fmt.Sprintf("No activity in %s", formatDuration(pushAge)), true
+		return ClassStale, "No activity in " + formatDuration(pushAge), true
 	}
 	if pushAge > a.config.WarningThreshold {
 		return ClassWarning, fmt.Sprintf("Low activity | Last push: %s ago", formatDuration(pushAge)), true

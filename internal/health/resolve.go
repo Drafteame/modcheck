@@ -95,7 +95,7 @@ func resolveWellKnownHost(modulePath string) *RepoInfo {
 		if repo != "" {
 			return &RepoInfo{
 				Host:  HostGitHub,
-				URL:   fmt.Sprintf("https://github.com/golang/%s", repo),
+				URL:   "https://github.com/golang/" + repo,
 				Owner: "golang",
 				Repo:  repo,
 			}
@@ -151,7 +151,7 @@ func parseRepoURL(rawURL string) *RepoInfo {
 		if len(parts) == 2 && parts[1] != "" {
 			return &RepoInfo{
 				Host:  HostGitHub,
-				URL:   fmt.Sprintf("https://github.com/golang/%s", parts[1]),
+				URL:   "https://github.com/golang/" + parts[1],
 				Owner: "golang",
 				Repo:  parts[1],
 			}
@@ -205,7 +205,7 @@ func (r *Resolver) resolveGoImportMeta(ctx context.Context, modulePath string) (
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("meta tag fetch returned status %d", resp.StatusCode)

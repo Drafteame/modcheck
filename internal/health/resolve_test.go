@@ -132,7 +132,7 @@ func TestResolve_VanityURL(t *testing.T) {
 	// Mock a vanity URL server
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("go-get") == "1" {
-			fmt.Fprintf(w, `<html><head>
+			_, _ = fmt.Fprintf(w, `<html><head>
 				<meta name="go-import" content="custom.dev/pkg git https://github.com/custom/pkg">
 			</head></html>`)
 			return

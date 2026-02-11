@@ -20,7 +20,7 @@ stale_threshold: "1y6m"
 warning_threshold: "6m"
 indirect: true
 `
-	if err := os.WriteFile(cfgPath, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(cfgPath, []byte(content), 0600); err != nil {
 		t.Fatalf("failed to write config: %v", err)
 	}
 
@@ -52,7 +52,7 @@ func TestConfig_MergeFlags(t *testing.T) {
 	cfgPath := filepath.Join(tmpDir, ".modcheck.yml")
 
 	content := `stale_threshold: "1y"`
-	if err := os.WriteFile(cfgPath, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(cfgPath, []byte(content), 0600); err != nil {
 		t.Fatalf("failed to write config: %v", err)
 	}
 

@@ -23,7 +23,7 @@ var version = "dev"
 
 func main() {
 	if err := newRootCmd().Execute(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		_, _ = fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(2)
 	}
 }
@@ -124,7 +124,7 @@ func run(cmd *cobra.Command, path string, opts runOptions) error {
 func loadConfig(w io.Writer, opts runOptions) config.Config {
 	cfg, err := config.LoadFromFile(opts.configPath)
 	if err != nil {
-		fmt.Fprintf(w, "Warning: could not load config: %v\n", err)
+		_, _ = fmt.Fprintf(w, "Warning: could not load config: %v\n", err)
 		cfg = config.DefaultConfig()
 	}
 
@@ -160,11 +160,11 @@ func selectDeps(modInfo *gomod.ModuleInfo, cfg config.Config) ([]gomod.Dependenc
 func runScans(ctx context.Context, w io.Writer, path string, deps []gomod.Dependency, cfg config.Config, opts runOptions) (*vuln.ScanResult, []health.DependencyHealth) {
 	staleThreshold, err := cfg.ParseStaleThreshold()
 	if err != nil {
-		fmt.Fprintf(w, "Warning: invalid stale threshold: %v\n", err)
+		_, _ = fmt.Fprintf(w, "Warning: invalid stale threshold: %v\n", err)
 	}
 	warningThreshold, err := cfg.ParseWarningThreshold()
 	if err != nil {
-		fmt.Fprintf(w, "Warning: invalid warning threshold: %v\n", err)
+		_, _ = fmt.Fprintf(w, "Warning: invalid warning threshold: %v\n", err)
 	}
 
 	type vulnResult struct {
@@ -202,10 +202,10 @@ func runScans(ctx context.Context, w io.Writer, path string, deps []gomod.Depend
 	hr := <-healthCh
 
 	if vr.err != nil {
-		fmt.Fprintf(w, "Warning: vulnerability scan failed: %v\n", vr.err)
+		_, _ = fmt.Fprintf(w, "Warning: vulnerability scan failed: %v\n", vr.err)
 	}
 	if hr.err != nil {
-		fmt.Fprintf(w, "Warning: health analysis failed: %v\n", hr.err)
+		_, _ = fmt.Fprintf(w, "Warning: health analysis failed: %v\n", hr.err)
 	}
 
 	// Optional deep scan
@@ -214,7 +214,7 @@ func runScans(ctx context.Context, w io.Writer, path string, deps []gomod.Depend
 		gvScanner := vuln.NewGovulncheckScanner(path)
 		deepResult, err = gvScanner.ScanWithContext(ctx, deps)
 		if err != nil {
-			fmt.Fprintf(w, "Warning: govulncheck scan failed: %v\n", err)
+			_, _ = fmt.Fprintf(w, "Warning: govulncheck scan failed: %v\n", err)
 		}
 	}
 
