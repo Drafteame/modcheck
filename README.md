@@ -57,11 +57,11 @@ modcheck --no-color
 
   ── VULNERABILITIES ──────────────────────────────────────────
 
-  CRITICAL   golang.org/x/crypto v0.17.0                CVE-2024-45337
+  CRITICAL   golang.org/x/crypto v0.17.0 CVE-2024-45337
              Improper validation of certificate chains
              Fixed in: 0.31.0
 
-  HIGH       github.com/jackc/pgx/v5 v5.4.0             GO-2024-2605
+  HIGH       github.com/jackc/pgx/v5 v5.4.0 GO-2024-2605
              SQL injection in query parameters
              Fixed in: v5.5.4
 
@@ -77,12 +77,17 @@ modcheck --no-color
   WARNING    github.com/some/dep
              No releases in 14 months | 83 open issues
 
+  ── NOTES ────────────────────────────────────────────────────
+
+  NOTE       github.com/google/go-github/v60
+             Newer major version available: v68.0.0
+
   ── STDLIB NOTES ─────────────────────────────────────────────
 
   Note: The following affect the Go standard library. Upgrade
   your Go toolchain to resolve these.
 
-  MEDIUM     stdlib                                      GO-2025-1234
+  MEDIUM     stdlib GO-2025-1234
              HTTP/2 rapid reset vulnerability
              Fixed in: 1.25.1
 
@@ -90,6 +95,7 @@ modcheck --no-color
 
   Vulnerabilities:  1 critical, 1 high, 1 medium
   Unmaintained:     1 archived, 1 stale, 1 warnings, 38 healthy
+  Notes:            1 dependency with actionable notes
 
   42 dependencies checked in 4.2s
 ```
@@ -130,9 +136,10 @@ modcheck [flags] [path]
 
 | Code | Meaning |
 |------|---------|
-| `0` | No vulnerabilities or unmaintained dependencies found. |
-| `1` | Issues found (vulnerabilities and/or unmaintained dependencies). |
+| `0` | Program executed successfully (regardless of findings). |
 | `2` | Error (invalid input, missing go.mod, etc.). |
+
+The exit code reflects whether modcheck ran correctly, not whether issues were found. Vulnerability findings and unmaintained dependencies are reported in the output but do not affect the exit code.
 
 ## Configuration file
 
@@ -172,6 +179,8 @@ modcheck queries the [OSV.dev API](https://api.osv.dev/) to check each dependenc
 
 The query is done as a single batch request containing all dependencies with their exact versions. This is fast and requires no external tools.
 
+Vulnerability severity is derived from CVSS v3.1 vector strings included in the OSV response. modcheck computes base scores from these vectors using the FIRST specification. When a vulnerability has no severity data in OSV (common for Go-specific advisories), modcheck falls back to the [NVD API](https://nvd.nist.gov/) to fetch CVSS scores by CVE alias. If NVD is also unavailable, the vulnerability is reported with UNKNOWN severity.
+
 When `--deep` is passed, modcheck additionally runs govulncheck which performs call-graph analysis to determine whether your code actually calls the vulnerable functions. This is more precise but requires the full project source code.
 
 ## How health classification works
@@ -191,7 +200,7 @@ Data sources for classification:
 1. **Go module proxy** (`proxy.golang.org`) -- Version list and publish timestamps. No authentication needed.
 2. **GitHub API** -- Archived status, last push date, stars, open issues. Works without a token (60 req/hr limit) but a `GITHUB_TOKEN` is recommended for larger projects.
 3. **GitLab API** -- Archived status, last activity. Requires `GITLAB_TOKEN` for private repos.
-4. **Vanity URL resolution** -- For modules like `gorm.io/gorm` or `gopkg.in/yaml.v3`, modcheck resolves the actual repository URL via the proxy's Origin field or the standard `?go-get=1` meta tag protocol.
+4. **Vanity URL resolution** -- For modules like `gorm.io/gorm`, modcheck resolves the actual repository URL via the proxy's Origin field or the standard `?go-get=1` meta tag protocol. For `gopkg.in` modules, modcheck maps directly to GitHub: `gopkg.in/pkg.vN` resolves to `github.com/go-pkg/pkg`, and `gopkg.in/user/pkg.vN` resolves to `github.com/user/pkg`.
 
 When a data source is unavailable (no token, network error, unknown host), modcheck degrades gracefully and classifies based on whatever data it can collect.
 

@@ -76,7 +76,8 @@ modcheck/
         ┌───────────────────┐      ┌────────────────────────┐
         │   vuln/osv.go     │      │  health/analyzer.go    │
         │  OSV batch query  │      │  (concurrent per dep)  │
-        │   + hydration     │      └────────────────────────┘
+        │  + hydration      │      └────────────────────────┘
+        │  + NVD fallback   │
         └───────────────────┘               │
                     │              ┌────────┬┴──────────┐
                     │              ▼        ▼           ▼
@@ -259,9 +260,8 @@ the output but do not affect the exit code.
 
 - **Location**: `~/.cache/modcheck/`
 - **Structure**: `{namespace}/{sanitized-key}.json` (e.g., `proxy/github.com_spf13_cobra_at_v1.8.0.json`)
-- **TTL**: 24 hours by default, configurable via `--cache-ttl`
+- **TTL**: 24 hours (hardcoded)
 - **Format**: JSON with `data`, `cached_at`, and `expires_at` fields
-- **Disable**: `--no-cache` flag bypasses all cache reads/writes
 
 Cache namespaces isolate data by source (proxy, github, gitlab, osv) so different TTLs could be applied per source in the future.
 
@@ -270,7 +270,7 @@ Cache namespaces isolate data by source (proxy, github, gitlab, osv) so differen
 | Category | Location | Description |
 |----------|----------|-------------|
 | **Unit tests** | `*_test.go` next to source | Test individual functions with mocked HTTP servers (`httptest`) |
-| **Integration tests** | `cmd/modcheck/main_test.go` | Test CLI flags, error handling, end-to-end flow |
+| **Integration tests** | `cmd/modcheck/main_test.go` | Test CLI flags, error handling, help output |
 | **Test fixtures** | `testdata/*.go.mod` | Sample go.mod files with known structures |
 
 All external API calls are tested via `httptest.NewServer` mock servers. No tests hit real APIs, ensuring fast and deterministic test runs.
@@ -312,18 +312,4 @@ Run a specific package: `go test ./internal/vuln/...`
 | `gitlab.com/gitlab-org/api/client-go` | v1.30 | GitLab API client |
 | `gopkg.in/yaml.v3` | v3 | YAML config parsing |
 
-All dependencies are actively maintained and well-established in the Go ecosystem. See the [plan documentation](#milestones) for the validation performed on each dependency before selection.
-
-## Milestones
-
-The project was built in 5 milestones, each producing a working commit:
-
-| # | Commit | Key deliverables | Tests |
-|---|--------|-----------------|-------|
-| 1 | `feat: scaffold project and implement go.mod parsing` | Go module, cobra CLI, go.mod parser, testdata | 13 |
-| 2 | `feat: add vulnerability scanning via OSV.dev API` | OSV batch client, govulncheck wrapper, severity mapping | 16 |
-| 3 | `feat: add dependency health analysis with GitHub/GitLab integration` | Proxy client, resolver, GitHub/GitLab clients, analyzer, cache | 18 |
-| 4 | `feat: add CLI report renderer and end-to-end integration` | Report renderer, config file, full wiring | 15 |
-| 5 | `docs: add README, architecture docs, and polish` | README, architecture.md, example config | -- |
-
-Total: 62 tests across all packages.
+All dependencies are actively maintained and well-established in the Go ecosystem.
