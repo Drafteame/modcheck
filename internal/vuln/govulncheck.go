@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/gomod"
+	"github.com/Drafteame/modcheck/internal/gomod"
 	"golang.org/x/vuln/scan"
 )
 

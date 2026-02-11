@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/gomod"
-	"github.com/Drafteame/vulnerability-check-go/internal/vuln"
+	"github.com/Drafteame/modcheck/internal/gomod"
+	"github.com/Drafteame/modcheck/internal/vuln"
 )
 
 func TestOSV_BuildBatchRequest_Structure(t *testing.T) {

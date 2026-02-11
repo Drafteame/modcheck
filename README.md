@@ -14,14 +14,14 @@ modcheck reads your `go.mod` file, queries vulnerability databases, and checks w
 ## Installation
 
 ```bash
-go install github.com/Drafteame/vulnerability-check-go/cmd/modcheck@latest
+go install github.com/Drafteame/modcheck/cmd/modcheck@latest
 ```
 
 Or build from source:
 
 ```bash
-git clone https://github.com/Drafteame/vulnerability-check-go.git
-cd vulnerability-check-go
+git clone https://github.com/Drafteame/modcheck.git
+cd modcheck
 go build -o modcheck ./cmd/modcheck
 ```
 

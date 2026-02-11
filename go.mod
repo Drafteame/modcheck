@@ -1,4 +1,4 @@
-module github.com/Drafteame/vulnerability-check-go
+module github.com/Drafteame/modcheck
 
 go 1.25
 

@@ -11,11 +11,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/config"
-	"github.com/Drafteame/vulnerability-check-go/internal/gomod"
-	"github.com/Drafteame/vulnerability-check-go/internal/health"
-	"github.com/Drafteame/vulnerability-check-go/internal/report"
-	"github.com/Drafteame/vulnerability-check-go/internal/vuln"
+	"github.com/Drafteame/modcheck/internal/config"
+	"github.com/Drafteame/modcheck/internal/gomod"
+	"github.com/Drafteame/modcheck/internal/health"
+	"github.com/Drafteame/modcheck/internal/report"
+	"github.com/Drafteame/modcheck/internal/vuln"
 )
 
 // version is set at build time via ldflags.

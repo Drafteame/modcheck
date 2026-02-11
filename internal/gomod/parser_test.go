@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/gomod"
+	"github.com/Drafteame/modcheck/internal/gomod"
 )
 
 func TestParseGoMod_Basic(t *testing.T) {

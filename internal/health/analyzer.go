@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/gomod"
+	"github.com/Drafteame/modcheck/internal/gomod"
 )
 
 const (

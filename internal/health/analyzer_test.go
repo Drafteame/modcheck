@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/gomod"
-	"github.com/Drafteame/vulnerability-check-go/internal/health"
+	"github.com/Drafteame/modcheck/internal/gomod"
+	"github.com/Drafteame/modcheck/internal/health"
 )
 
 // newTestAnalyzer creates an analyzer with a mock proxy server.

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/health"
-	"github.com/Drafteame/vulnerability-check-go/internal/report"
-	"github.com/Drafteame/vulnerability-check-go/internal/vuln"
+	"github.com/Drafteame/modcheck/internal/health"
+	"github.com/Drafteame/modcheck/internal/report"
+	"github.com/Drafteame/modcheck/internal/vuln"
 )
 
 func TestReport_VulnsSection(t *testing.T) {

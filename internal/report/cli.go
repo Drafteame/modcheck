@@ -8,8 +8,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/health"
-	"github.com/Drafteame/vulnerability-check-go/internal/vuln"
+	"github.com/Drafteame/modcheck/internal/health"
+	"github.com/Drafteame/modcheck/internal/vuln"
 )
 
 // CLIRenderer renders reports to the terminal.

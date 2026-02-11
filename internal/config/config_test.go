@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/config"
+	"github.com/Drafteame/modcheck/internal/config"
 )
 
 func TestConfig_ParseYAML(t *testing.T) {

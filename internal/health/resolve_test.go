@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/health"
+	"github.com/Drafteame/modcheck/internal/health"
 )
 
 func TestResolve_GitHubDirect(t *testing.T) {

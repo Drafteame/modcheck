@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/health"
+	"github.com/Drafteame/modcheck/internal/health"
 )
 
 func TestProxy_EscapeModulePath(t *testing.T) {

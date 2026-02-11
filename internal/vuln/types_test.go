@@ -3,7 +3,7 @@ package vuln_test
 import (
 	"testing"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/vuln"
+	"github.com/Drafteame/modcheck/internal/vuln"
 )
 
 func TestSeverityFromCVSS(t *testing.T) {

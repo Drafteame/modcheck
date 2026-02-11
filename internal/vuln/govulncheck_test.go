@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Drafteame/vulnerability-check-go/internal/vuln"
+	"github.com/Drafteame/modcheck/internal/vuln"
 )
 
 // TestGovulncheck_ParseOutput verifies parsing of govulncheck's NDJSON output

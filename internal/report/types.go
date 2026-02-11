@@ -1,8 +1,8 @@
 package report
 
 import (
-	"github.com/Drafteame/vulnerability-check-go/internal/health"
-	"github.com/Drafteame/vulnerability-check-go/internal/vuln"
+	"github.com/Drafteame/modcheck/internal/health"
+	"github.com/Drafteame/modcheck/internal/vuln"
 )
 
 // Report holds all data needed to render the final output.
