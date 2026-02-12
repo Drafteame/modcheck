@@ -10,7 +10,7 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        modcheckVersion = "0.2.0";
+        modcheckVersion = "0.2.1";
       in
       {
         devShells.default = pkgs.mkShell {
