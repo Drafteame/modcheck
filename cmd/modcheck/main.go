@@ -28,12 +28,18 @@ func main() {
 	}
 }
 
+// renderer is the interface consumed by run() to render reports.
+type renderer interface {
+	Render(r *report.Report)
+}
+
 func newRootCmd() *cobra.Command {
 	var (
 		indirect       bool
 		deep           bool
 		noColor        bool
 		verbose        bool
+		output         string
 		configPath     string
 		staleThreshold string
 	)
@@ -60,6 +66,7 @@ a path to a go.mod file or a directory containing one.`,
 				deep:           deep,
 				noColor:        noColor,
 				verbose:        verbose,
+				output:         output,
 				configPath:     configPath,
 				staleThreshold: staleThreshold,
 			}
@@ -74,6 +81,7 @@ a path to a go.mod file or a directory containing one.`,
 	cmd.Flags().BoolVar(&deep, "deep", false, "Run govulncheck for call-graph analysis (requires project source)")
 	cmd.Flags().BoolVar(&noColor, "no-color", false, "Disable colored output")
 	cmd.Flags().BoolVar(&verbose, "verbose", false, "Show healthy dependencies")
+	cmd.Flags().StringVar(&output, "output", "console", "Output format: console or json")
 	cmd.Flags().StringVar(&configPath, "config", ".modcheck.yml", "Path to config file")
 	cmd.Flags().StringVar(&staleThreshold, "stale-threshold", "", "Duration to consider a dep stale (e.g., 2y, 6m)")
 
@@ -85,6 +93,7 @@ type runOptions struct {
 	deep           bool
 	noColor        bool
 	verbose        bool
+	output         string
 	configPath     string
 	staleThreshold string
 }
@@ -111,11 +120,17 @@ func run(cmd *cobra.Command, path string, opts runOptions) error {
 
 	r := buildReport(modInfo, scanResult, healthResults, time.Since(start))
 
-	renderer := report.NewCLIRenderer(w,
-		report.WithNoColor(opts.noColor),
-		report.WithVerbose(opts.verbose),
-	)
-	renderer.Render(r)
+	var rdr renderer
+	switch opts.output {
+	case "json":
+		rdr = report.NewJSONRenderer(w, report.WithJSONVerbose(opts.verbose))
+	default:
+		rdr = report.NewCLIRenderer(w,
+			report.WithNoColor(opts.noColor),
+			report.WithVerbose(opts.verbose),
+		)
+	}
+	rdr.Render(r)
 
 	return nil
 }
