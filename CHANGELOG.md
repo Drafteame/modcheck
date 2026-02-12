@@ -1,3 +1,9 @@
+## v0.2.1 (2026-02-12)
+
+
+- chore(ci): update vendor hash for version 0.2.1
+- chore: add license (#5)
+
 ## v0.2.0 (2026-02-12)
 
 
