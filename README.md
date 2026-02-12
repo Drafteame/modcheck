@@ -43,6 +43,9 @@ modcheck --indirect
 # Run with govulncheck deep analysis
 modcheck --deep ./path/to/project
 
+# Output as JSON (for CI pipelines or jq)
+modcheck --output json
+
 # Disable colors (for CI or piping)
 modcheck --no-color
 ```
@@ -100,6 +103,63 @@ modcheck --no-color
   42 dependencies checked in 4.2s
 ```
 
+### JSON output
+
+Use `--output json` to get structured JSON, ideal for CI pipelines, dashboards, or piping into `jq`:
+
+```bash
+modcheck --output json . | jq .
+```
+
+```json
+{
+  "module": "github.com/example/myapp",
+  "go_version": "1.25",
+  "dependencies": { "direct": 42, "indirect": 156, "scanned": 42 },
+  "duration": "4.2s",
+  "has_issues": true,
+  "vulnerabilities": [
+    {
+      "id": "GO-2024-2605",
+      "aliases": ["CVE-2024-45337"],
+      "severity": "CRITICAL",
+      "cvss_score": 9.1,
+      "module": "golang.org/x/crypto",
+      "installed_version": "v0.17.0",
+      "fixed_version": "v0.31.0",
+      "summary": "Improper validation of certificate chains",
+      "is_stdlib": false,
+      "source": "osv"
+    }
+  ],
+  "unmaintained": [
+    {
+      "module": "github.com/mitchellh/mapstructure",
+      "version": "v1.5.0",
+      "classification": "ARCHIVED",
+      "reason": "Repository is archived on github",
+      "is_archived": true,
+      "last_release": "2022-07-28T00:00:00Z",
+      "last_commit": "2022-08-15T00:00:00Z",
+      "latest_version": "v1.5.0"
+    }
+  ],
+  "notes": [
+    {
+      "module": "github.com/google/go-github/v60",
+      "version": "v60.0.0",
+      "classification": "HEALTHY",
+      "reason": "Old tag but repo active",
+      "newer_major_version": "v68.0.0"
+    }
+  ],
+  "summary": {
+    "vulnerabilities": { "critical": 1, "high": 1, "medium": 1, "low": 0, "unknown": 0 },
+    "health": { "archived": 1, "stale": 1, "warning": 1, "healthy": 38 }
+  }
+}
+```
+
 ## CLI reference
 
 ```
@@ -118,6 +178,7 @@ modcheck [flags] [path]
 |------|---------|-------------|
 | `--indirect` | `false` | Include indirect (transitive) dependencies in the analysis. |
 | `--deep` | `false` | Run govulncheck for call-graph-aware analysis. Requires the full project source to be available at the given path. |
+| `--output` | `console` | Output format. `console` for styled terminal output, `json` for structured JSON. |
 | `--stale-threshold` | `2y` | Duration after which a dependency with no new release is flagged as STALE. Supports: `Ny` (years), `Nm` (months), `Nd` (days), or combinations like `2y3m`. |
 | `--no-color` | `false` | Disable colored terminal output. |
 | `--verbose` | `false` | Show healthy dependencies in the output. |

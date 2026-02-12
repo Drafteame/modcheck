@@ -36,7 +36,9 @@ modcheck/
 │   │   └── types.go             # Classification, RepoInfo, health signal types
 │   ├── report/
 │   │   ├── cli.go               # Terminal report renderer (lipgloss styling)
-│   │   ├── cli_test.go          # Report rendering tests
+│   │   ├── cli_test.go          # CLI rendering tests
+│   │   ├── json.go              # JSON report renderer (structured output)
+│   │   ├── json_test.go         # JSON rendering tests
 │   │   └── types.go             # Report data structure
 │   └── config/
 │       ├── config.go            # .modcheck.yml parsing, duration strings, ignore lists
@@ -91,11 +93,17 @@ modcheck/
         │  Merge results, build Report struct    │
         └───────────────────────────────────────┘
                             │
-                            ▼
-                ┌──────────────────────┐
-                │   report/cli.go      │
-                │  Render to terminal  │
-                └──────────────────────┘
+                  ┌─────────┴─────────┐
+                  │ renderer interface│
+                  │  (--output flag)  │
+                  └─────────┬─────────┘
+                  ┌─────────┴─────────┐
+                  │                   │
+                  ▼                   ▼
+      ┌──────────────────┐ ┌──────────────────┐
+      │  report/cli.go   │ │  report/json.go  │
+      │ Render to term   │ │ Render as JSON   │
+      └──────────────────┘ └──────────────────┘
 ```
 
 The vulnerability scan and health analysis run concurrently. Within the health analysis, each dependency is analyzed in parallel using a semaphore-bounded goroutine pool.
@@ -281,6 +289,13 @@ Run a specific package: `go test ./internal/vuln/...`
 1. Add new fields to `RepoHealthSignals` in `internal/health/types.go`
 2. Populate them in the relevant host client (`github.go`, `gitlab.go`)
 3. Update the `classify` method in `internal/health/analyzer.go` to use the new signals
+
+### Adding a new output format
+
+1. Create `internal/report/myformat.go` with a struct that has a `Render(*Report)` method
+2. Add a constructor following the same option pattern (e.g., `NewMyFormatRenderer(w io.Writer, opts ...)`)
+3. Add a new `case` in the renderer `switch` in `cmd/modcheck/main.go`
+4. The consumer-defined `renderer` interface in `main.go` is satisfied implicitly — no interface to import
 
 ### Adding a new vulnerability scanner
 
