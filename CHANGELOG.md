@@ -1,3 +1,9 @@
+## v0.2.0 (2026-02-12)
+
+
+- chore(ci): update vendor hash for version 0.2.0
+- feat: add JSON output format via --output flag (#4)
+
 ## v0.1.1 (2026-02-11)
 
 
